@@ -98,13 +98,13 @@ struct LibraryTabView: View {
     @State private var selectedAppForSigning: IPAAppItem?
     @State private var searchText: String = ""
 
-    var filteredApps: [IPAAppItem] {
+    private var filteredApps: [IPAAppItem] {
         if searchText.isEmpty {
             return importedApps
         }
-        return importedApps.filter {
-            $0.appName.localizedCaseInsensitiveContains(searchText) ||
-            $0.bundleID.localizedCaseInsensitiveContains(searchText)
+        return importedApps.filter { item in
+            item.appName.localizedCaseInsensitiveContains(searchText) ||
+            item.bundleID.localizedCaseInsensitiveContains(searchText)
         }
     }
 
@@ -112,68 +112,9 @@ struct LibraryTabView: View {
         NavigationView {
             VStack {
                 if importedApps.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "app.badge.plus")
-                            .font(.system(size: 50))
-                            .foregroundColor(.secondary)
-                        Text("IPAファイルがありません")
-                            .font(.headline)
-                        Text("右上の「+」ボタンからIPAファイルをインポートして署名できます")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal)
-
-                        Button("IPAを選択して追加") {
-                            isImportingIPA = true
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .padding(.top, 8)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    emptyStateView
                 } else {
-                    List {
-                        ForEach(filteredApps) { app in
-                            HStack(spacing: 12) {
-                                if let icon = app.iconImage {
-                                    Image(uiImage: icon)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 50, height: 50)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                } else {
-                                    Image(systemName: "app.fill")
-                                        .font(.system(size: 32))
-                                        .foregroundColor(.accentColor)
-                                        .frame(width: 50, height: 50)
-                                        .background(Color.secondary.opacity(0.15))
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                }
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(app.appName)
-                                        .font(.headline)
-                                    Text(app.bundleID)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                    Text("v\(app.version) (\(app.buildNumber)) • iOS \(app.minOSVersion)+")
-                                        .font(.caption2)
-                                        .foregroundColor(.accentColor)
-                                }
-
-                                Spacer()
-
-                                Button("署名") {
-                                    selectedAppForSigning = app
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        .onDelete(perform: deleteApp)
-                    }
-                    .searchable(text: $searchText, prompt: "アプリ名・Bundle IDで検索")
+                    appListView
                 }
             }
             .navigationTitle("KSign Pro")
@@ -204,6 +145,77 @@ struct LibraryTabView: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private var emptyStateView: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "app.badge.plus")
+                .font(.system(size: 50))
+                .foregroundColor(.secondary)
+            Text("IPAファイルがありません")
+                .font(.headline)
+            Text("右上の「+」ボタンからIPAファイルをインポートして署名できます")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+
+            Button("IPAを選択して追加") {
+                isImportingIPA = true
+            }
+            .buttonStyle(.borderedProminent)
+            .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var appListView: some View {
+        List {
+            ForEach(filteredApps) { item in
+                HStack(spacing: 12) {
+                    appIconThumbnail(image: item.iconImage)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.appName)
+                            .font(.headline)
+                        Text(item.bundleID)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Text("v\(item.version) (\(item.buildNumber)) • iOS \(item.minOSVersion)+")
+                            .font(.caption2)
+                            .foregroundColor(.accentColor)
+                    }
+
+                    Spacer()
+
+                    Button("署名") {
+                        selectedAppForSigning = item
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+                .padding(.vertical, 4)
+            }
+            .onDelete(perform: deleteApp)
+        }
+        .searchable(text: $searchText, prompt: "アプリ名・Bundle IDで検索")
+    }
+
+    private func appIconThumbnail(image: UIImage?) -> some View {
+        Group {
+            if let uiImage = image {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "app.fill")
+                    .font(.system(size: 32))
+                    .foregroundColor(.accentColor)
+            }
+        }
+        .frame(width: 50, height: 50)
+        .background(Color.secondary.opacity(0.15))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private func handleIPAImport(result: Result<[URL], Error>) {
@@ -253,116 +265,10 @@ struct SigningEditorSheet: View {
     var body: some View {
         NavigationView {
             Form {
-                Section(header: Text("アイコン & アプリ情報")) {
-                    HStack(spacing: 16) {
-                        if let icon = app.iconImage {
-                            Image(uiImage: icon)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 64, height: 64)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
-                        } else {
-                            Image(systemName: "app.fill")
-                                .font(.system(size: 40))
-                                .foregroundColor(.accentColor)
-                                .frame(width: 64, height: 64)
-                                .background(Color.secondary.opacity(0.15))
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
-
-                        PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                            Text("アイコンを変更")
-                        }
-                        .onChange(of: selectedPhotoItem) { newItem in
-                            Task {
-                                if let data = try? await newItem?.loadTransferable(type: Data.self),
-                                   let uiImage = UIImage(data: data) {
-                                    app.iconImage = uiImage
-                                }
-                            }
-                        }
-                    }
-
-                    HStack {
-                        Text("アプリ名")
-                        Spacer()
-                        TextField("アプリ名", text: $app.appName)
-                            .multilineTextAlignment(.trailing)
-                    }
-
-                    HStack {
-                        Text("Bundle ID")
-                        Spacer()
-                        TextField("com.example.app", text: $app.bundleID)
-                            .multilineTextAlignment(.trailing)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    }
-
-                    HStack {
-                        Text("バージョン")
-                        Spacer()
-                        TextField("1.0.0", text: $app.version)
-                            .multilineTextAlignment(.trailing)
-                    }
-
-                    HStack {
-                        Text("ビルド番号")
-                        Spacer()
-                        TextField("1", text: $app.buildNumber)
-                            .multilineTextAlignment(.trailing)
-                    }
-                }
-
-                Section(header: Text("高度なパッチオプション")) {
-                    HStack {
-                        Text("最小iOSバージョン")
-                        Spacer()
-                        TextField("15.0", text: $app.minOSVersion)
-                            .multilineTextAlignment(.trailing)
-                    }
-
-                    Toggle("ファイルApp共有を有効化", isOn: $app.enableFileSharing)
-                    Toggle("対応デバイス制限を解除", isOn: $app.removeDeviceRestrictions)
-                    Toggle("Dylibインジェクション有効化", isOn: $app.injectDylib)
-                }
-
-                Section(header: Text("署名証明書")) {
-                    if certificates.isEmpty {
-                        Text("証明書がありません。「証明書」タブから追加してください。")
-                            .font(.caption)
-                            .foregroundColor(.red)
-                    } else {
-                        Picker("使用する証明書", selection: $selectedCertID) {
-                            ForEach(certificates) { cert in
-                                Text(cert.name).tag(Optional(cert.id))
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    if isSigning {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ProgressView(value: signingProgress)
-                            Text(statusMessage)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    } else {
-                        Button {
-                            executeSigning()
-                        } label: {
-                            HStack {
-                                Spacer()
-                                Text("署名を実行")
-                                    .fontWeight(.bold)
-                                Spacer()
-                            }
-                        }
-                        .disabled(certificates.isEmpty || selectedCertID == nil)
-                    }
-                }
+                iconAndBasicSection
+                patchOptionsSection
+                certificateSection
+                actionSection
             }
             .navigationTitle("IPAカスタマイズ & 署名")
             .navigationBarTitleDisplayMode(.inline)
@@ -385,6 +291,128 @@ struct SigningEditorSheet: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private var iconAndBasicSection: some View {
+        Section(header: Text("アイコン & アプリ情報")) {
+            HStack(spacing: 16) {
+                Group {
+                    if let icon = app.iconImage {
+                        Image(uiImage: icon)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Image(systemName: "app.fill")
+                            .font(.system(size: 40))
+                            .foregroundColor(.accentColor)
+                    }
+                }
+                .frame(width: 64, height: 64)
+                .background(Color.secondary.opacity(0.15))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                    Text("アイコンを変更")
+                }
+                .onChange(of: selectedPhotoItem) { newItem in
+                    guard let item = newItem else { return }
+                    Task {
+                        if let data = try? await item.loadTransferable(type: Data.self),
+                           let uiImage = UIImage(data: data) {
+                            await MainActor.run {
+                                app.iconImage = uiImage
+                            }
+                        }
+                    }
+                }
+            }
+
+            HStack {
+                Text("アプリ名")
+                Spacer()
+                TextField("アプリ名", text: $app.appName)
+                    .multilineTextAlignment(.trailing)
+            }
+
+            HStack {
+                Text("Bundle ID")
+                Spacer()
+                TextField("com.example.app", text: $app.bundleID)
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+
+            HStack {
+                Text("バージョン")
+                Spacer()
+                TextField("1.0.0", text: $app.version)
+                    .multilineTextAlignment(.trailing)
+            }
+
+            HStack {
+                Text("ビルド番号")
+                Spacer()
+                TextField("1", text: $app.buildNumber)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+    }
+
+    private var patchOptionsSection: some View {
+        Section(header: Text("高度なパッチオプション")) {
+            HStack {
+                Text("最小iOSバージョン")
+                Spacer()
+                TextField("15.0", text: $app.minOSVersion)
+                    .multilineTextAlignment(.trailing)
+            }
+
+            Toggle("ファイルApp共有を有効化", isOn: $app.enableFileSharing)
+            Toggle("対応デバイス制限を解除", isOn: $app.removeDeviceRestrictions)
+            Toggle("Dylibインジェクション有効化", isOn: $app.injectDylib)
+        }
+    }
+
+    private var certificateSection: some View {
+        Section(header: Text("署名証明書")) {
+            if certificates.isEmpty {
+                Text("証明書がありません。「証明書」タブから追加してください。")
+                    .font(.caption)
+                    .foregroundColor(.red)
+            } else {
+                Picker("使用する証明書", selection: $selectedCertID) {
+                    ForEach(certificates) { cert in
+                        Text(cert.name).tag(Optional(cert.id))
+                    }
+                }
+            }
+        }
+    }
+
+    private var actionSection: some View {
+        Section {
+            if isSigning {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: signingProgress)
+                    Text(statusMessage)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                Button {
+                    executeSigning()
+                } label: {
+                    HStack {
+                        Spacer()
+                        Text("署名を実行")
+                            .fontWeight(.bold)
+                        Spacer()
+                    }
+                }
+                .disabled(certificates.isEmpty || selectedCertID == nil)
+            }
+        }
     }
 
     private func executeSigning() {
@@ -418,7 +446,7 @@ struct SignedAppsTabView: View {
     @Binding var importedApps: [IPAAppItem]
     @State private var installingAppName: String?
 
-    var signedApps: [IPAAppItem] {
+    private var signedApps: [IPAAppItem] {
         importedApps.filter { $0.isSigned }
     }
 
@@ -439,30 +467,30 @@ struct SignedAppsTabView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
-                        ForEach(signedApps) { app in
+                        ForEach(signedApps) { item in
                             HStack(spacing: 12) {
-                                if let icon = app.iconImage {
-                                    Image(uiImage: icon)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 48, height: 48)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                } else {
-                                    Image(systemName: "app.badge.checkmark.fill")
-                                        .font(.system(size: 30))
-                                        .foregroundColor(.green)
-                                        .frame(width: 48, height: 48)
-                                        .background(Color.green.opacity(0.15))
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                Group {
+                                    if let icon = item.iconImage {
+                                        Image(uiImage: icon)
+                                            .resizable()
+                                            .scaledToFill()
+                                    } else {
+                                        Image(systemName: "app.badge.checkmark.fill")
+                                            .font(.system(size: 30))
+                                            .foregroundColor(.green)
+                                    }
                                 }
+                                .frame(width: 48, height: 48)
+                                .background(Color.green.opacity(0.15))
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
 
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(app.appName)
+                                    Text(item.appName)
                                         .font(.headline)
-                                    Text(app.bundleID)
+                                    Text(item.bundleID)
                                         .font(.caption)
                                         .foregroundColor(.secondary)
-                                    if let date = app.signedDate {
+                                    if let date = item.signedDate {
                                         Text("署名日時: \(date.formatted(date: .abbreviated, time: .shortened))")
                                             .font(.caption2)
                                             .foregroundColor(.secondary)
@@ -472,7 +500,7 @@ struct SignedAppsTabView: View {
                                 Spacer()
 
                                 Button("インストール") {
-                                    installingAppName = app.appName
+                                    installingAppName = item.appName
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
