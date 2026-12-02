@@ -1,4 +1,3 @@
-
 name: Build IPA
 
 on:
@@ -20,7 +19,7 @@ jobs:
         run: |
           xcodebuild build \
             -project MyHTMLApp.xcodeproj \
-            -scheme MyHTMLApp \
+            -scheme windows \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
@@ -29,8 +28,8 @@ jobs:
       - name: Package IPA
         run: |
           mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/MyHTMLApp.app Payload/
-          zip -r MyHTMLApp.ipa Payload
+          cp -R build/Build/Products/Release-iphoneos/windows.app Payload/
+          zip -r windows.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
