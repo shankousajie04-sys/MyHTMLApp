@@ -90,46 +90,69 @@ final class SystemMemory {
     }
 }
 
-// MARK: - 4. Windows ブートセクタ (x86 16-bit 機械語バイナリ)
+// MARK: - 4. Windows ブートセクタ (正確なオフセット計算付きx86 16-bit機械語生成)
 struct WindowsDiskImage {
     static func createWindowsMBR() -> [UInt8] {
-        var code: [UInt8] = [
-            0xFA,                   // CLI
-            0x31, 0xC0,             // XOR AX, AX
-            0x8E, 0xD8,             // MOV DS, AX
-            0x8E, 0xC0,             // MOV ES, AX
-            0xFC,                   // CLD
-            0xBE, 0x3E, 0x7C,       // MOV SI, 0x7C3E
-            0xB4, 0x0E,             // MOV AH, 0x0E
-            // print_loop:
-            0xAC,                   // LODSB
-            0x08, 0xC0,             // OR AL, AL
-            0x74, 0x12,             // JZ +18
-            0xCD, 0x10,             // INT 0x10
-            0xEB, 0xF7,             // JMP -7
-            // load_bootmgr:
-            0xB8, 0x01, 0x24, 0xCD, 0x15, // MOV AX, 0x2401; INT 0x15 (A20)
-            0xBB, 0x00, 0x80,             // MOV BX, 0x8000
-            0xB4, 0x02, 0xCD, 0x13,       // MOV AH, 0x02; INT 0x13 (Read Disk)
-            0xEA, 0x00, 0x80, 0x00, 0x00  // JMP 0x0000:0x8000 (Jump to BOOTMGR)
-        ]
+        var code: [UInt8] = []
+        
+        // 初期化ルーチン
+        code.append(0xFA)                   // 0x00: CLI
+        code.append(contentsOf: [0x31, 0xC0]) // 0x01: XOR AX, AX
+        code.append(contentsOf: [0x8E, 0xD8]) // 0x03: MOV DS, AX
+        code.append(contentsOf: [0x8E, 0xC0]) // 0x05: MOV ES, AX
+        code.append(0xFC)                   // 0x07: CLD
+        code.append(contentsOf: [0xBE, 0x3E, 0x7C]) // 0x08: MOV SI, 0x7C3E (文字列アドレス)
+        code.append(contentsOf: [0xB4, 0x0E]) // 0x0B: MOV AH, 0x0E
+        
+        // print_loop (オフセット 0x0D):
+        let printLoopOffset = code.count      // 0x0D (13)
+        code.append(0xAC)                   // 0x0D: LODSB
+        code.append(contentsOf: [0x08, 0xC0]) // 0x0E: OR AL, AL
+        
+        // JZ load_bootmgr (命令長2バイト: 0x10, 0x11 -> 次の命令は 0x12)
+        // INT 0x10 (2バイト) + JMP rel8 (2バイト) = 4バイト先が load_bootmgr!
+        code.append(contentsOf: [0x74, 0x04]) // 0x10: JZ +4 (0x12 + 4 = 0x16 へジャンプ！)
+        code.append(contentsOf: [0xCD, 0x10]) // 0x12: INT 0x10
+        
+        // JMP print_loop (次の命令は 0x16 -> 0x0D へ戻るには 13 - 22 = -9 = 0xF7)
+        let jmpBackRel = Int8(printLoopOffset - (code.count + 2))
+        code.append(contentsOf: [0xEB, UInt8(bitPattern: jmpBackRel)]) // 0x14: JMP -9
+        
+        // load_bootmgr (オフセット 0x16):
+        // A20ゲート有効化: MOV AX, 0x2401; INT 0x15
+        code.append(contentsOf: [0xB8, 0x01, 0x24, 0xCD, 0x15])
+        // BOOTMGRロード先 ES:BX = 0x0000:0x8000
+        code.append(contentsOf: [0xBB, 0x00, 0x80])
+        // ディスク読み込み: MOV AH, 0x02; INT 0x13
+        code.append(contentsOf: [0xB4, 0x02, 0xCD, 0x13])
+        // ファージャンプで BOOTMGR (0000:8000) へ制御を移す！
+        code.append(contentsOf: [0xEA, 0x00, 0x80, 0x00, 0x00])
+        
+        // 0x3E まで NOP でパディング
         while code.count < 0x3E { code.append(0x90) }
+        
+        // 0x7C3E: MBRメッセージ文字列
         code.append(contentsOf: Array("\n[MBR] Starting Windows Boot Manager...\n\0".utf8))
+        
+        // 510バイトまでゼロ埋め
         while code.count < 510 { code.append(0x00) }
-        code.append(contentsOf: [0x55, 0xAA]) // Boot Signature 0xAA55
+        
+        // ブートシグネチャ 0xAA55
+        code.append(contentsOf: [0x55, 0xAA])
         return code
     }
 
     static func createStage2BootmgrCode() -> [UInt8] {
         var code: [UInt8] = [
-            0xBE, 0x15, 0x80, // MOV SI, 0x8015
-            0xB4, 0x0E,       // MOV AH, 0x0E
-            0xAC,             // LODSB
-            0x08, 0xC0,       // OR AL, AL
-            0x74, 0x04,       // JZ +4
-            0xCD, 0x10,       // INT 0x10
-            0xEB, 0xF7,       // JMP -7
-            0xF4              // HLT
+            0xBE, 0x15, 0x80, // 0x00: MOV SI, 0x8015
+            0xB4, 0x0E,       // 0x03: MOV AH, 0x0E
+            // loop (0x05):
+            0xAC,             // 0x05: LODSB
+            0x08, 0xC0,       // 0x06: OR AL, AL
+            0x74, 0x04,       // 0x08: JZ +4 (0x0A + 4 = 0x0E の HLT へ)
+            0xCD, 0x10,       // 0x0A: INT 0x10
+            0xEB, 0xF7,       // 0x0C: JMP -9 (0x0E - 9 = 0x05 の loop へ)
+            0xF4              // 0x0E: HLT (ブート完了・カーネル引き渡し)
         ]
         while code.count < 0x15 { code.append(0x90) }
         let banner = """
@@ -309,7 +332,7 @@ final class WindowsEmulatorViewModel: ObservableObject {
         }
 
         appendConsole("\n[SYSTEM] CPU Halted cleanly (\(executedInstructions) instructions).\n")
-        try await Task.sleep(nanoseconds: 400_000_000)
+        try await Task.sleep(nanoseconds: 500_000_000)
         stage = .desktopReady
     }
 }
