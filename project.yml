@@ -4,7 +4,7 @@ options:
   deploymentTarget:
     iOS: "15.0"
 targets:
-  MyHTMLApp:
+  windows:
     type: application
     platform: iOS
     sources:
@@ -14,3 +14,4 @@ targets:
         IPHONEOS_DEPLOYMENT_TARGET: "15.0"
         GENERATE_INFOPLIST_FILE: "YES"
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: "windows"
