@@ -1,64 +1,174 @@
-import Foundation
+import SwiftUI
 
 @main
-struct FrozenDocCLI {
-    static func main() {
-        let red = "\u{001B}[1;31m"
-        let green = "\u{001B}[1;32m"
-        let yellow = "\u{001B}[1;33m"
-        let cyan = "\u{001B}[1;36m"
-        let gray = "\u{001B}[0;90m"
-        let reset = "\u{001B}[0m"
-
-        let pid = ProcessInfo.processInfo.processIdentifier
-        let hostName = ProcessInfo.processInfo.hostName
-
-        // 1. 起動と「ファイルを制作」タップ
-        print("\(gray)[INFO] Initializing DocVault CLI (PID: \(pid), Host: \(hostName))...\(reset)")
-        Thread.sleep(forTimeInterval: 0.6)
-        print("\(green)[TAP] 「ファイルを制作」をタップ\(reset)")
-        Thread.sleep(forTimeInterval: 0.4)
-
-        let fileId = "DOC-\(Int.random(in: 1000...9999))"
-        let fileName = "作戦メモ_01"
-        print("\(cyan)[CREATE] 新規ファイル生成: \(fileName) (ID: \(fileId))\(reset)")
-        Thread.sleep(forTimeInterval: 0.5)
-
-        // 2. ファイルを一回タップして開く → 上の「＋」でテキスト入力フォルダ追加
-        print("\(green)[TAP] \(fileName) を1回タップしてオープン\(reset)")
-        Thread.sleep(forTimeInterval: 0.4)
-        print("\(yellow)[ACTION] 上の「＋」ボタンを押下 → 新規「テキスト入力フォルダ」出現\(reset)")
-        Thread.sleep(forTimeInterval: 0.4)
-
-        let folderName = "テキスト入力フォルダ #1"
-        let inputText = "ここになんでも好きなテキストを書く。子ファイルも追加可能。"
-        print("\(gray)[INPUT] \(folderName) に書き込み中: \"\(inputText)\"\(reset)")
-        Thread.sleep(forTimeInterval: 0.6)
-
-        // 3. 保存処理プログレスバー
-        print("\n\(cyan)[!] 「保存」押下 — ディスクへ書き込み中:\(reset)")
-        for i in 1...20 {
-            let filled = String(repeating: "#", count: i)
-            let empty = String(repeating: "-", count: 20 - i)
-            let percent = i * 5
-            let addr = String(format: "0x%08X", Int.random(in: 0x10000000...0x7FFFFFFF))
-            print(String(format: "    \(green)[%@%@] %3d%%  [SECTOR %@]\(reset)", filled, empty, percent, addr))
-            Thread.sleep(forTimeInterval: 0.06)
+struct FrozenDocApp: App {
+    var body: some Scene {
+        WindowGroup {
+            FileCreationView()
         }
+    }
+}
 
-        // 4. 上左の「戻る <」で一覧へ戻り、長押し →「凍結」をタップ
-        Thread.sleep(forTimeInterval: 0.4)
-        print("\n\(green)[BACK] 左上の「戻る <」をタップ → ファイル制作画面へ復帰\(reset)")
-        Thread.sleep(forTimeInterval: 0.5)
-        print("\(yellow)[LONG_PRESS] \(fileName) を長押し → コンテキストメニュー展開\(reset)")
-        Thread.sleep(forTimeInterval: 0.4)
-        print("\(red)[FREEZE] 「凍結」をタップ — 編集・追加をロック完了\(reset)")
-        Thread.sleep(forTimeInterval: 0.4)
+struct DocNode: Identifiable, Codable {
+    let id: UUID
+    var title: String
+    var textBlocks: [String]
+    var children: [DocNode]
+    var isFrozen: Bool
 
-        // 5. 完了サマリー
-        print("\n\(cyan)====================================================================\(reset)")
-        print("\(cyan)  COMPLETE: [FROZEN] \(fileName) (\(fileId)) — 保存＆凍結済み\(reset)")
-        print("\(cyan)  STATUS  : 何度でも新規作成・テキスト追加・ネストファイル作成OK\(reset)")
-        print("\(cyan)====================================================================\(reset)\n")
+    init(
+        id: UUID = UUID(),
+        title: String,
+        textBlocks: [String] = [],
+        children: [DocNode] = [],
+        isFrozen: Bool = false
+    ) {
+        self.id = id
+        self.title = title
+        self.textBlocks = textBlocks
+        self.children = children
+        self.isFrozen = isFrozen
+    }
+}
+
+@MainActor
+final class DocStore: ObservableObject {
+    @Published var rootNodes: [DocNode] = []
+    private let saveURL: URL
+
+    init() {
+        let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        self.saveURL = docsDir.appendingPathComponent("frozen_docs.json")
+        load()
+    }
+
+    func createFile(in parentID: UUID?) {
+        let nextNum = rootNodes.count + 1
+        let newNode = DocNode(title: "ファイル \(nextNum)")
+        if let parentID, let idx = rootNodes.firstIndex(where: { $0.id == parentID }) {
+            rootNodes[idx].children.append(newNode)
+        } else {
+            rootNodes.append(newNode)
+        }
+        save()
+    }
+
+    func toggleFreezeRoot(id: UUID) {
+        guard let idx = rootNodes.firstIndex(where: { $0.id == id }) else { return }
+        rootNodes[idx].isFrozen.toggle()
+        save()
+    }
+
+    func save() {
+        do {
+            let data = try JSONEncoder().encode(rootNodes)
+            try data.write(to: saveURL, options: .atomic)
+        } catch {
+            print("保存エラー: \(error.localizedDescription)")
+        }
+    }
+
+    private func load() {
+        guard FileManager.default.fileExists(atPath: saveURL.path) else { return }
+        if let data = try? Data(contentsOf: saveURL),
+           let decoded = try? JSONDecoder().decode([DocNode].self, from: data) {
+            rootNodes = decoded
+        }
+    }
+}
+
+struct FileCreationView: View {
+    @StateObject private var store = DocStore()
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach($store.rootNodes) { $node in
+                    NavigationLink {
+                        FileDetailView(node: $node, onSave: { store.save() })
+                    } label: {
+                        HStack {
+                            Image(systemName: node.isFrozen ? "snowflake" : "doc.text")
+                            VStack(alignment: .leading) {
+                                Text(node.title)
+                                Text("テキスト \(node.textBlocks.count)件")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if node.isFrozen {
+                                Text("凍結中")
+                                    .font(.caption2.bold())
+                            }
+                        }
+                    }
+                    .contextMenu {
+                        Button(node.isFrozen ? "凍結解除" : "凍結") {
+                            store.toggleFreezeRoot(id: node.id)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("ファイル制作")
+            .safeAreaInset(edge: .bottom) {
+                Button("ファイルを制作") {
+                    store.createFile(in: nil)
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(.tint)
+                .foregroundStyle(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .padding()
+            }
+        }
+    }
+}
+
+struct FileDetailView: View {
+    @Binding var node: DocNode
+    let onSave: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                TextField("ファイル名", text: $node.title)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(node.isFrozen)
+
+                ForEach(node.textBlocks.indices, id: \.self) { i in
+                    TextEditor(text: Binding(
+                        get: { node.textBlocks[i] },
+                        set: { node.textBlocks[i] = $0 }
+                    ))
+                    .frame(minHeight: 90)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
+                    .disabled(node.isFrozen)
+                }
+            }
+            .padding()
+        }
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("< 戻る") {
+                    onSave()
+                    dismiss()
+                }
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    node.textBlocks.append("")
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .disabled(node.isFrozen)
+
+                Button("保存") {
+                    onSave()
+                }
+            }
+        }
     }
 }
