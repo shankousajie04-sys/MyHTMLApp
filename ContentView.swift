@@ -81,7 +81,7 @@ struct FileCreationView: View {
     @StateObject private var store = DocStore()
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             List {
                 ForEach($store.rootNodes) { $node in
                     NavigationLink {
@@ -122,6 +122,7 @@ struct FileCreationView: View {
                 .padding()
             }
         }
+        .navigationViewStyle(.stack)
     }
 }
 
