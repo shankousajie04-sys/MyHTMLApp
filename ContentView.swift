@@ -129,7 +129,6 @@ enum SeigenRoute: Equatable {
 }
 
 /// 制限パンダ全体の状態とタイマーを管理するストア
-@MainActor
 final class SeigenPandaStore: ObservableObject {
     @Published var availableApps: [RestrictedTargetApp] = RestrictedTargetApp.sampleApps
     @Published var selectedAppIDs: Set<UUID> = []
@@ -150,7 +149,9 @@ final class SeigenPandaStore: ObservableObject {
         clockCancellable = Timer.publish(every: 1.0, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] currentDate in
-                self?.now = currentDate
+                Task { @MainActor in
+                    self?.now = currentDate
+                }
             }
     }
 
@@ -938,22 +939,54 @@ struct PandaBlockedScreenView: View {
         }
         .onAppear {
             withAnimation(.spring(response: 0.48, dampingFraction: 0.58)) {
-                pandaSeated = true
+            pandaSeated = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 240_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.45)) {
+                textCompressed = true
             }
-            Task { @MainActor in
+            withAnimation(.interpolatingSpring(stiffness: 650, damping: 14)) {
+                wiggleX = 7
+            }
+            try? await Task.sleep(nanoseconds: 140_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                wiggleX = 0
+                textCompressed = false
+            }
+        }
+    }
+
+    private func startLoops() {
+        withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
+            breathe = true
+        }
+        withAnimation(.easeInOut(duration: mood == .smugSitting ? 0.72 : 1.1).repeatForever(autoreverses: true)) {
+            bounce = true
+        }
+        Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_300_000_000)
+                guard !Task.isCancelled else { break }
+                withAnimation(.easeInOut(duration: 0.12)) {
+                    blinkOrWink = true
+                }
                 try? await Task.sleep(nanoseconds: 240_000_000)
-                guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.45)) {
-                    textCompressed = true
+                guard !Task.isCancelled else { break }
+                withAnimation(.easeInOut(duration: 0.12)) {
+                    blinkOrWink = false
                 }
-                withAnimation(.interpolatingSpring(stiffness: 650, damping: 14)) {
-                    wiggleX = 7
+                try? await Task.sleep(nanoseconds: 1_350_000_000)
+                guard !Task.isCancelled else { break }
+                withAnimation(.easeInOut(duration: 0.14)) {
+                    earTwitch = true
                 }
-                try? await Task.sleep(nanoseconds: 140_000_000)
-                guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
-                    wiggleX = 0
-                    textCompressed = false
+                try? await Task.sleep(nanoseconds: 220_000_000)
+                guard !Task.isCancelled else { break }
+                withAnimation(.easeInOut(duration: 0.14)) {
+                    earTwitch = false
                 }
             }
         }
@@ -961,54 +994,54 @@ struct PandaBlockedScreenView: View {
 }
 
 // ============================================================================
-// MARK: - 6. 複数選択画面 & 最終警告シート
+// MARK: - 5. ルート画面＆各画面ビュー
 // ============================================================================
 
-struct PandaAppSelectionView: View {
+struct SeigenPandaRootView: View {
     @EnvironmentObject var store: SeigenPandaStore
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                HStack(spacing: 14) {
-                    SeigenPandaCharacterView(mood: .cheering, size: 108)
+        ZStack {
+            LinearGradient(
+                colors: [PandaTheme.canvasTop, PandaTheme.canvasBottom],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("制限パンダ")
-                            .font(.system(size: 26, weight: .black, design: .rounded))
-                            .foregroundColor(PandaTheme.inkPrimary)
+            switch store.route {
+            case .selection:
+                PandaAppSelectionView()
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .leading).combined(with: .opacity),
+                        removal: .move(edge: .leading).combined(with: .opacity)
+                    ))
 
-                        Text("制限したいアプリを複数選んで「制限をする」を押そう！一度かけたら10分は元に戻せないぜ♪")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundColor(PandaTheme.inkSecondary)
-                    }
-                }
-                .padding(16)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(PandaTheme.cardSurface)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .stroke(PandaTheme.cardBorder, lineWidth: 2)
-                        )
-                        .shadow(color: PandaTheme.cardShadow.opacity(0.6), radius: 0, x: 0, y: 4)
-                )
+            case .activeHub:
+                PandaActiveHubView()
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .trailing).combined(with: .opacity),
+                        removal: .move(edge: .trailing).combined(with: .opacity)
+                    ))
 
-                HStack {
-                    Text("制限するアプリを選択（\(store.selectedAppIDs.count)個選択中）")
-                        .font(.system(size: 14, weight: .black, design: .rounded))
-                        .foregroundColor(PandaTheme.inkPrimary)
+            case .blocked(let app):
+                PandaBlockedScreenView(targetApp: app)
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
+            }
+        }
+        .sheet(isPresented: $store.showFinalWarningSheet) {
+            if #available(iOS 16.0, *) {
+                PandaFinalWarningSheet()
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            } else {
+                PandaFinalWarningSheet()
+            }
+        }
+    }
+}
 
-                    Spacer()
-
-                    if !store.selectedAppIDs.isEmpty {
-                        Button {
-                            store.clearSelection()
-                        } label: {
-                            Text("選択解除")
-                                .font(.system(size: 12, weight: .black, design: .rounded))
-                                .foregroundColor(PandaTheme.duoRed)
-                        }
+/// 3. 制限中ハブ画面（制限対象アプリをタップして起動テストができる画面）
                         .buttonStyle(.plain)
                     }
                 }
