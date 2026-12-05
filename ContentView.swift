@@ -17,15 +17,6 @@ struct SeigenPandaApp: App {
     }
 }
 
-struct ContentView: View {
-    @StateObject private var pandaStore = SeigenPandaStore()
-
-    var body: some View {
-        SeigenPandaRootView()
-            .environmentObject(pandaStore)
-    }
-}
-
 // ============================================================================
 // MARK: - 2. データモデル & 制限状態管理 (SeigenPandaStore)
 // ============================================================================
@@ -943,8 +934,7 @@ struct PandaBlockedScreenView: View {
                     }
                 )
                 .padding(.horizontal, 20)
-                .padding(.bottom, 16)
-            }
+            .padding(.bottom, 16)
         }
         .onAppear {
             withAnimation(.spring(response: 0.48, dampingFraction: 0.58)) {
@@ -966,6 +956,212 @@ struct PandaBlockedScreenView: View {
                     textCompressed = false
                 }
             }
+        }
+    }
+}
+
+// ============================================================================
+// MARK: - 6. 複数選択画面 & 最終警告シート
+// ============================================================================
+
+struct PandaAppSelectionView: View {
+    @EnvironmentObject var store: SeigenPandaStore
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                HStack(spacing: 14) {
+                    SeigenPandaCharacterView(mood: .cheering, size: 108)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("制限パンダ")
+                            .font(.system(size: 26, weight: .black, design: .rounded))
+                            .foregroundColor(PandaTheme.inkPrimary)
+
+                        Text("制限したいアプリを複数選んで「制限をする」を押そう！一度かけたら10分は元に戻せないぜ♪")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundColor(PandaTheme.inkSecondary)
+                    }
+                }
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(PandaTheme.cardSurface)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .stroke(PandaTheme.cardBorder, lineWidth: 2)
+                        )
+                        .shadow(color: PandaTheme.cardShadow.opacity(0.6), radius: 0, x: 0, y: 4)
+                )
+
+                HStack {
+                    Text("制限するアプリを選択（\(store.selectedAppIDs.count)個選択中）")
+                        .font(.system(size: 14, weight: .black, design: .rounded))
+                        .foregroundColor(PandaTheme.inkPrimary)
+
+                    Spacer()
+
+                    if !store.selectedAppIDs.isEmpty {
+                        Button {
+                            store.clearSelection()
+                        } label: {
+                            Text("選択解除")
+                                .font(.system(size: 12, weight: .black, design: .rounded))
+                                .foregroundColor(PandaTheme.duoRed)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                VStack(spacing: 12) {
+                    ForEach(store.availableApps) { app in
+                        let isSelected = store.selectedAppIDs.contains(app.id)
+
+                        Button {
+                            store.toggleAppSelection(app.id)
+                        } label: {
+                            HStack(spacing: 14) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .fill(app.accentColor.opacity(0.16))
+                                        .frame(width: 50, height: 50)
+                                    Image(systemName: app.iconName)
+                                        .font(.system(size: 22, weight: .bold))
+                                        .foregroundColor(app.accentColor)
+                                }
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(app.name)
+                                        .font(.system(size: 16, weight: .black, design: .rounded))
+                                        .foregroundColor(PandaTheme.inkPrimary)
+                                    Text("\(app.category) • \(app.badgeText)")
+                                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                                        .foregroundColor(PandaTheme.inkSecondary)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer()
+
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(isSelected ? PandaTheme.duoGreen : Color.gray.opacity(0.15))
+                                        .frame(width: 28, height: 28)
+                                    if isSelected {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 14, weight: .black))
+                                            .foregroundColor(.white)
+                                    }
+                                }
+                            }
+                            .padding(14)
+                            .background(
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .fill(PandaTheme.cardSurface)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                            .stroke(isSelected ? PandaTheme.duoGreen : PandaTheme.cardBorder, lineWidth: isSelected ? 2.5 : 2)
+                                    )
+                                    .shadow(color: PandaTheme.cardShadow.opacity(0.55), radius: 0, x: 0, y: 4)
+                            )
+                            .scaleEffect(isSelected ? 1.01 : 1.0)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Duo3DButton(
+                    title: "制限をする",
+                    subtitle: store.selectedAppIDs.isEmpty ? "1つ以上アプリを選択してください" : "\(store.selectedAppIDs.count)個のアプリを10分間ロック",
+                    systemImage: "lock.shield.fill",
+                    faceColor: PandaTheme.duoGreen,
+                    shadowColor: PandaTheme.duoGreenDark,
+                    isDisabled: store.selectedAppIDs.isEmpty,
+                    action: {
+                        store.openFinalWarning()
+                    }
+                )
+                .padding(.top, 6)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 28)
+        }
+    }
+}
+
+struct PandaFinalWarningSheet: View {
+    @EnvironmentObject var store: SeigenPandaStore
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 1.0, green: 0.96, blue: 0.96),
+                    Color(red: 1.0, green: 0.91, blue: 0.91)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
+            VStack(spacing: 16) {
+                SeigenPandaCharacterView(mood: .menacing, size: 112)
+
+                Text("この操作は元に戻せません。")
+                    .font(.system(size: 22, weight: .black, design: .rounded))
+                    .foregroundColor(PandaTheme.duoRed)
+                    .multilineTextAlignment(.center)
+
+                Text("一度「本当に制限する」を押すと、10分間は制限を解除できません。選択した \(store.selectedApps.count) 個のアプリを開こうとすると「10分だけ待とうぜwww」になるよ！")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundColor(PandaTheme.inkPrimary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(store.selectedApps) { app in
+                            HStack(spacing: 6) {
+                                Image(systemName: app.iconName)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(app.accentColor)
+                                Text(app.name)
+                                    .font(.system(size: 12, weight: .black, design: .rounded))
+                                    .foregroundColor(PandaTheme.inkPrimary)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(Color.white))
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                }
+
+                Spacer(minLength: 4)
+
+                Duo3DButton(
+                    title: "本当に制限する",
+                    subtitle: "この操作は元に戻せません。",
+                    systemImage: "exclamationmark.triangle.fill",
+                    faceColor: PandaTheme.duoRed,
+                    shadowColor: PandaTheme.duoRedDark,
+                    action: {
+                        store.confirmPermanentLock()
+                    }
+                )
+
+                Duo3DButton(
+                    title: "やめておく",
+                    faceColor: Color.white,
+                    shadowColor: PandaTheme.cardShadow,
+                    textColor: PandaTheme.inkPrimary,
+                    height: 50,
+                    action: {
+                        store.cancelFinalWarning()
+                    }
+                )
+            }
+            .padding(20)
         }
     }
 }
