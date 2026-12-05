@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 
 // ============================================================================
-// MARK: - 1. アプリケーション エントリーポイント
+// MARK: - 1. 制限パンダ ルートエントリーポイント
 // ============================================================================
 
 @main
@@ -14,6 +14,21 @@ struct SeigenPandaApp: App {
             SeigenPandaRootView()
                 .environmentObject(pandaStore)
         }
+    }
+}
+
+struct ContentView: View {
+    @StateObject private var pandaStore = SeigenPandaStore()
+
+    var body: some View {
+        SeigenPandaRootView()
+            .environmentObject(pandaStore)
+    }
+}
+
+struct ContentView: View {
+    var body: some View {
+        SeigenPandaContentView()
     }
 }
 
@@ -434,18 +449,22 @@ struct SeigenPandaCharacterView: View {
         Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 2_300_000_000)
+                guard !Task.isCancelled else { break }
                 withAnimation(.easeInOut(duration: 0.12)) {
                     blinkOrWink = true
                 }
                 try? await Task.sleep(nanoseconds: 240_000_000)
+                guard !Task.isCancelled else { break }
                 withAnimation(.easeInOut(duration: 0.12)) {
                     blinkOrWink = false
                 }
                 try? await Task.sleep(nanoseconds: 1_350_000_000)
+                guard !Task.isCancelled else { break }
                 withAnimation(.easeInOut(duration: 0.14)) {
                     earTwitch = true
                 }
                 try? await Task.sleep(nanoseconds: 220_000_000)
+                guard !Task.isCancelled else { break }
                 withAnimation(.easeInOut(duration: 0.14)) {
                     earTwitch = false
                 }
@@ -772,36 +791,6 @@ private struct PandaSelectableAppCard: View {
             HStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(app.accentColor.opacity(0.15))
-                        .frame(width: 52, height: 52)
-                    Image(systemName: app.iconName)
-                        .font(.system(size: 23, weight: .bold))
-                        .foregroundColor(app.accentColor)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(app.name)
-                            .font(.system(size: 16, weight: .black, design: .rounded))
-                            .foregroundColor(PandaTheme.inkPrimary)
-
-                        Text(app.badgeText)
-                            .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundColor(app.accentColor)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(app.accentColor.opacity(0.12)))
-                    }
-
-                    Text(app.category)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundColor(PandaTheme.inkSecondary)
-                }
-
-                Spacer()
-
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(isSelected ? PandaTheme.duoGreen : Color.white)
                         .frame(width: 30, height: 30)
                         .overlay(
@@ -813,7 +802,6 @@ private struct PandaSelectableAppCard: View {
                         Image(systemName: "checkmark")
                             .font(.system(size: 15, weight: .black))
                             .foregroundColor(.white)
-                            .transition(.scale.combined(with: .opacity))
                     }
                 }
             }
@@ -833,6 +821,7 @@ private struct PandaSelectableAppCard: View {
                     )
             )
             .scaleEffect(isSelected ? 1.01 : 1.0)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
         }
         .buttonStyle(.plain)
     }
@@ -1203,6 +1192,7 @@ struct PandaBlockedScreenView: View {
             }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 240_000_000)
+                guard !Task.isCancelled else { return }
                 withAnimation(.spring(response: 0.25, dampingFraction: 0.45)) {
                     textCompressed = true
                 }
@@ -1210,6 +1200,7 @@ struct PandaBlockedScreenView: View {
                     wiggleX = 7
                 }
                 try? await Task.sleep(nanoseconds: 140_000_000)
+                guard !Task.isCancelled else { return }
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
                     wiggleX = 0
                     textCompressed = false
