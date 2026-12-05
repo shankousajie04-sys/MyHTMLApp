@@ -26,12 +26,6 @@ struct ContentView: View {
     }
 }
 
-struct ContentView: View {
-    var body: some View {
-        SeigenPandaContentView()
-    }
-}
-
 // ============================================================================
 // MARK: - 2. データモデル & 制限状態管理 (SeigenPandaStore)
 // ============================================================================
@@ -473,14 +467,20 @@ struct SeigenPandaCharacterView: View {
     }
 
     private func pandaEar(isLeft: Bool) -> some View {
-        Ellipse()
+        let highlightOffsetX: CGFloat = isLeft ? -size * 0.03 : size * 0.03
+        let highlightOffsetY: CGFloat = -size * 0.03
+        let earSize = size * 0.25
+        let earHeight = size * 0.27
+        let dotSize = size * 0.12
+
+        return Ellipse()
             .fill(PandaTheme.inkPrimary)
-            .frame(width: size * 0.25, height: size * 0.27)
+            .frame(width: earSize, height: earHeight)
             .overlay(
                 Ellipse()
                     .fill(Color.white.opacity(0.14))
-                    .frame(width: size * 0.12, height: size * 0.12)
-                    .offset(x: isLeft ? -size * 0.03 : size * 0.03, y: -size * 0.03)
+                    .frame(width: dotSize, height: dotSize)
+                    .offset(x: highlightOffsetX, y: highlightOffsetY)
             )
     }
 
@@ -499,9 +499,11 @@ struct SeigenPandaCharacterView: View {
                 let w = size * 0.56
                 let h = size * 0.22
                 path.move(to: CGPoint(x: -w * 0.48, y: 0))
-                path.quadraticCurve(to: CGPoint(x: 0, y: h * 0.65), to: CGPoint(x: w * 0.48, y: 0))
-                path.lineTo(to: CGPoint(x: w * 0.44, y: h * 0.85))
-                path.quadraticCurve(to: CGPoint(x: 0, y: h * 1.15), to: CGPoint(x: -w * 0.44, y: h * 0.85))
+                path.addQuadCurve(to: CGPoint(x: 0, y: h * 0.65), control: CGPoint(x: -w * 0.24, y: h * 0.45))
+                path.addQuadCurve(to: CGPoint(x: w * 0.48, y: 0), control: CGPoint(x: w * 0.24, y: h * 0.45))
+                path.addLine(to: CGPoint(x: w * 0.44, y: h * 0.85))
+                path.addQuadCurve(to: CGPoint(x: 0, y: h * 1.15), control: CGPoint(x: w * 0.22, y: h * 1.05))
+                path.addQuadCurve(to: CGPoint(x: -w * 0.44, y: h * 0.85), control: CGPoint(x: -w * 0.22, y: h * 1.05))
                 path.closeSubpath()
             }
             .fill(PandaTheme.inkPrimary)
@@ -596,7 +598,7 @@ struct SeigenPandaCharacterView: View {
             } else if mood == .smugSitting && !isLeft {
                 Path { path in
                     path.move(to: CGPoint(x: 0, y: size * 0.04))
-                    path.quadraticCurve(
+                    path.addQuadCurve(
                         to: CGPoint(x: size * 0.08, y: size * 0.04),
                         control: CGPoint(x: size * 0.04, y: -size * 0.02)
                     )
@@ -620,7 +622,7 @@ struct SeigenPandaCharacterView: View {
         case .smugSitting, .menacing:
             Path { path in
                 path.move(to: CGPoint(x: -size * 0.09, y: -size * 0.01))
-                path.quadraticCurve(
+                path.addQuadCurve(
                     to: CGPoint(x: size * 0.10, y: -size * 0.03),
                     control: CGPoint(x: size * 0.01, y: size * 0.055)
                 )
@@ -631,7 +633,7 @@ struct SeigenPandaCharacterView: View {
         case .cheering:
             Path { path in
                 path.move(to: CGPoint(x: -size * 0.075, y: -size * 0.01))
-                path.quadraticCurve(
+                path.addQuadCurve(
                     to: CGPoint(x: size * 0.075, y: -size * 0.01),
                     control: CGPoint(x: 0, y: size * 0.045)
                 )
@@ -650,7 +652,7 @@ struct SeigenPandaRootView: View {
     @EnvironmentObject var store: SeigenPandaStore
 
     var body: some View {
-        ZStack {
+        let baseView = ZStack {
             LinearGradient(
                 colors: [PandaTheme.canvasTop, PandaTheme.canvasBottom],
                 startPoint: .top,
@@ -678,258 +680,16 @@ struct SeigenPandaRootView: View {
                     .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
         }
-        .sheet(isPresented: $store.showFinalWarningSheet) {
-            PandaFinalWarningSheet()
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-        }
-    }
-}
 
-/// 1. 制限したいアプリを複数選択する画面
-struct PandaAppSelectionView: View {
-    @EnvironmentObject var store: SeigenPandaStore
-
-    private var selectedCount: Int {
-        store.selectedAppIDs.count
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 18) {
-                    HStack(spacing: 14) {
-                        SeigenPandaCharacterView(mood: .cheering, size: 112)
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("制限パンダ")
-                                .font(.system(size: 26, weight: .black, design: .rounded))
-                                .foregroundColor(PandaTheme.inkPrimary)
-
-                            Text("制限したいアプリを複数選んで、容赦なく10分ロックしよう！")
-                                .font(.system(size: 13, weight: .bold, design: .rounded))
-                                .foregroundColor(PandaTheme.inkSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .fill(PandaTheme.cardSurface)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                    .stroke(PandaTheme.cardBorder, lineWidth: 2)
-                            )
-                            .shadow(color: PandaTheme.cardShadow.opacity(0.6), radius: 0, x: 0, y: 5)
-                    )
-
-                    HStack {
-                        Text(selectedCount == 0 ? "アプリを1つ以上選んでね" : "\(selectedCount)個のアプリを選択中")
-                            .font(.system(size: 14, weight: .black, design: .rounded))
-                            .foregroundColor(selectedCount == 0 ? PandaTheme.inkSecondary : PandaTheme.duoGreenDark)
-
-                        Spacer()
-
-                        if !store.selectedAppIDs.isEmpty {
-                            Button {
-                                store.clearSelection()
-                            } label: {
-                                Text("選択クリア")
-                                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                                    .foregroundColor(PandaTheme.duoRed)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 4)
-
-                    VStack(spacing: 12) {
-                        ForEach(store.availableApps) { app in
-                            let isSelected = store.selectedAppIDs.contains(app.id)
-                            PandaSelectableAppCard(app: app, isSelected: isSelected) {
-                                store.toggleAppSelection(app.id)
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 24)
+        if #available(iOS 16.0, *) {
+            return baseView.sheet(isPresented: $store.showFinalWarningSheet) {
+                PandaFinalWarningSheet()
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
-
-            VStack(spacing: 6) {
-                Duo3DButton(
-                    title: selectedCount > 0 ? "制限をする（\(selectedCount)個）" : "制限をする",
-                    subtitle: selectedCount > 0 ? "タップすると最後の警告が表示されます" : "まずは制限したいアプリを選択",
-                    systemImage: "lock.fill",
-                    faceColor: PandaTheme.duoGreen,
-                    shadowColor: PandaTheme.duoGreenDark,
-                    isDisabled: selectedCount == 0,
-                    action: {
-                        store.openFinalWarning()
-                    }
-                )
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 10)
-            .padding(.bottom, 14)
-            .background(
-                PandaTheme.canvasBottom
-                    .shadow(color: Color.black.opacity(0.06), radius: 10, x: 0, y: -4)
-            )
-        }
-    }
-}
-
-private struct PandaSelectableAppCard: View {
-    let app: RestrictedTargetApp
-    let isSelected: Bool
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(isSelected ? PandaTheme.duoGreen : Color.white)
-                        .frame(width: 30, height: 30)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(isSelected ? PandaTheme.duoGreenDark : PandaTheme.cardBorder, lineWidth: 2.5)
-                        )
-
-                    if isSelected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 15, weight: .black))
-                            .foregroundColor(.white)
-                    }
-                }
-            }
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(isSelected ? PandaTheme.duoGreen.opacity(0.07) : PandaTheme.cardSurface)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(isSelected ? PandaTheme.duoGreen : PandaTheme.cardBorder, lineWidth: isSelected ? 2.5 : 2)
-                    )
-                    .shadow(
-                        color: isSelected ? PandaTheme.duoGreenDark.opacity(0.35) : PandaTheme.cardShadow.opacity(0.55),
-                        radius: 0,
-                        x: 0,
-                        y: 4
-                    )
-            )
-            .scaleEffect(isSelected ? 1.01 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// 2. 最後の警告シート（「この操作は元に戻せません。」）
-struct PandaFinalWarningSheet: View {
-    @EnvironmentObject var store: SeigenPandaStore
-    @State private var pulseWarning = false
-
-    var body: some View {
-        VStack(spacing: 18) {
-            Capsule()
-                .fill(Color.gray.opacity(0.3))
-                .frame(width: 44, height: 5)
-                .padding(.top, 10)
-
-            ZStack(alignment: .topTrailing) {
-                SeigenPandaCharacterView(mood: .menacing, size: 128)
-                    .scaleEffect(pulseWarning ? 1.04 : 0.98)
-
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 24, weight: .black))
-                    .foregroundColor(PandaTheme.duoRed)
-                    .padding(8)
-                    .background(Circle().fill(Color.white).shadow(radius: 3))
-                    .offset(x: 6, y: -4)
-            }
-
-            VStack(spacing: 8) {
-                Text("最後の警告")
-                    .font(.system(size: 14, weight: .black, design: .rounded))
-                    .foregroundColor(PandaTheme.duoRed)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(PandaTheme.duoRed.opacity(0.14)))
-
-                Text("この操作は元に戻せません。")
-                    .font(.system(size: 24, weight: .black, design: .rounded))
-                    .foregroundColor(PandaTheme.inkPrimary)
-                    .multilineTextAlignment(.center)
-
-                Text("一度「制限をかける」を押すと、10分間は解除もキャンセルも一切できません。本当にロックしますか？")
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundColor(PandaTheme.inkSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 8)
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(store.selectedApps) { app in
-                        HStack(spacing: 6) {
-                            Image(systemName: app.iconName)
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(app.accentColor)
-                            Text(app.name)
-                                .font(.system(size: 13, weight: .bold, design: .rounded))
-                                .foregroundColor(PandaTheme.inkPrimary)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(PandaTheme.canvasBottom)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .stroke(PandaTheme.cardBorder, lineWidth: 1.5)
-                                )
-                        )
-                    }
-                }
-                .padding(.horizontal, 20)
-            }
-
-            Spacer(minLength: 4)
-
-            VStack(spacing: 12) {
-                Duo3DButton(
-                    title: "覚悟を決めて制限をかける",
-                    subtitle: "※この操作は元に戻せません（10分ロック）",
-                    systemImage: "lock.shield.fill",
-                    faceColor: PandaTheme.duoRed,
-                    shadowColor: PandaTheme.duoRedDark,
-                    action: {
-                        store.confirmPermanentLock()
-                    }
-                )
-
-                Duo3DButton(
-                    title: "やっぱりやめる",
-                    systemImage: "xmark",
-                    faceColor: Color.white,
-                    shadowColor: PandaTheme.cardShadow,
-                    textColor: PandaTheme.inkPrimary,
-                    height: 50,
-                    action: {
-                        store.cancelFinalWarning()
-                    }
-                )
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 18)
-        }
-        .background(PandaTheme.cardSurface.ignoresSafeArea())
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                pulseWarning = true
+        } else {
+            return baseView.sheet(isPresented: $store.showFinalWarningSheet) {
+                PandaFinalWarningSheet()
             }
         }
     }
