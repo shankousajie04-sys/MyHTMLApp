@@ -2,249 +2,339 @@ import SwiftUI
 import Combine
 
 // ============================================================================
-// MARK: - 1. 制限パンダ ルートエントリーポイント
+// MARK: - 1. 筋トレパンダ ルートエントリーポイント
 // ============================================================================
 
 @main
-struct SeigenPandaApp: App {
-    @StateObject private var pandaStore = SeigenPandaStore()
+struct KintorePandaApp: App {
+    @StateObject private var gymStore = KintorePandaStore()
 
     var body: some Scene {
         WindowGroup {
-            SeigenPandaRootView()
-                .environmentObject(pandaStore)
+            KintorePandaRootView()
+                .environmentObject(gymStore)
         }
     }
 }
 
 // ============================================================================
-// MARK: - 2. データモデル & 制限状態管理 (SeigenPandaStore)
+// MARK: - 2. 筋肉進化ステージ＆セリフデータ (KintorePandaStore)
 // ============================================================================
 
-/// 制限対象となるアプリを表すモデル
-struct RestrictedTargetApp: Identifiable, Equatable, Hashable, Codable {
-    let id: UUID
+enum MuscleStage: Int, CaseIterable, Comparable {
+    case skinny = 0     // ガリガリ（スタート時）
+    case toning = 1     // ちょい引き締まり
+    case buffed = 2     // ムキムキ突入！
+    case ultraBeast = 3 // 超ムキムキ・筋肉神
+
+    static func < (lhs: MuscleStage, rhs: MuscleStage) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+
+    static func from(musclePower: Int) -> MuscleStage {
+        switch musclePower {
+        case ..<6:
+            return .skinny
+        case 6..<15:
+            return .toning
+        case 15..<28:
+            return .buffed
+        default:
+            return .ultraBeast
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .skinny: return "ガリガリパンダ"
+        case .toning: return "引き締めパンダ"
+        case .buffed: return "ムキムキパンダ"
+        case .ultraBeast: return "超ムキパンダ"
+        }
+    }
+
+    var badgeText: String {
+        switch self {
+        case .skinny: return "ヒョロヒョロ期"
+        case .toning: return "パンプ始動"
+        case .buffed: return "筋トレしろ！モード"
+        case .ultraBeast: return "鋼鉄の肉体"
+        }
+    }
+
+    /// 筋肉の太さ倍率（横幅スケール）
+    var bodyWidthScale: CGFloat {
+        switch self {
+        case .skinny: return 0.72
+        case .toning: return 0.96
+        case .buffed: return 1.24
+        case .ultraBeast: return 1.44
+        }
+    }
+
+    /// 腕の太さ倍率
+    var armThicknessScale: CGFloat {
+        switch self {
+        case .skinny: return 0.65
+        case .toning: return 1.05
+        case .buffed: return 1.52
+        case .ultraBeast: return 1.85
+        }
+    }
+
+    /// 脚の太さ倍率
+    var legThicknessScale: CGFloat {
+        switch self {
+        case .skinny: return 0.68
+        case .toning: return 1.02
+        case .buffed: return 1.42
+        case .ultraBeast: return 1.68
+        }
+    }
+
+    var isMuscular: Bool {
+        self >= .buffed
+    }
+}
+
+struct WorkoutExercise: Identifiable {
+    let id = UUID()
     let name: String
-    let category: String
     let iconName: String
-    let badgeText: String
-    let accentRed: Double
-    let accentGreen: Double
-    let accentBlue: Double
+    let powerGain: Int
+    let kcalGain: Int
+    let dumbbellWeightKg: Int
+    let accentColor: Color
+    let shadowColor: Color
+    let calloutLine: String
 
-    var accentColor: Color {
-        Color(red: accentRed, green: accentGreen, blue: accentBlue)
-    }
-
-    init(
-        id: UUID = UUID(),
-        name: String,
-        category: String,
-        iconName: String,
-        badgeText: String,
-        accentRed: Double,
-        accentGreen: Double,
-        accentBlue: Double
-    ) {
-        self.id = id
-        self.name = name
-        self.category = category
-        self.iconName = iconName
-        self.badgeText = badgeText
-        self.accentRed = accentRed
-        self.accentGreen = accentGreen
-        self.accentBlue = accentBlue
-    }
-
-    static let sampleApps: [RestrictedTargetApp] = [
-        RestrictedTargetApp(
-            name: "TikTok",
-            category: "ショート動画・無限スクロール",
-            iconName: "play.rectangle.fill",
-            badgeText: "時間泥棒Lv.MAX",
-            accentRed: 0.96,
-            accentGreen: 0.16,
-            accentBlue: 0.38
+    static let catalog: [WorkoutExercise] = [
+        WorkoutExercise(
+            name: "ダンベルカール",
+            iconName: "dumbbell.fill",
+            powerGain: 2,
+            kcalGain: 18,
+            dumbbellWeightKg: 20,
+            accentColor: PandaGymTheme.duoGreen,
+            shadowColor: PandaGymTheme.duoGreenDark,
+            calloutLine: "うぉぉぉ！効いてるぜ！！"
         ),
-        RestrictedTargetApp(
-            name: "YouTube",
-            category: "動画・関連動画沼",
-            iconName: "play.tv.fill",
-            badgeText: "気づいたら深夜",
-            accentRed: 0.95,
-            accentGreen: 0.15,
-            accentBlue: 0.15
+        WorkoutExercise(
+            name: "ヘビープレス",
+            iconName: "figure.strengthtraining.traditional",
+            powerGain: 4,
+            kcalGain: 35,
+            dumbbellWeightKg: 40,
+            accentColor: PandaGymTheme.duoBlue,
+            shadowColor: PandaGymTheme.duoBlueDark,
+            calloutLine: "限界の向こう側へ！！"
         ),
-        RestrictedTargetApp(
-            name: "X (旧Twitter)",
-            category: "タイムライン・トレンド",
-            iconName: "bubble.left.and.bubble.right.fill",
-            badgeText: "リロード中毒",
-            accentRed: 0.14,
-            accentGreen: 0.16,
-            accentBlue: 0.22
-        ),
-        RestrictedTargetApp(
-            name: "Instagram",
-            category: "リール・ストーリー",
-            iconName: "camera.aperture",
-            badgeText: "スクロール止まらん",
-            accentRed: 0.80,
-            accentGreen: 0.22,
-            accentBlue: 0.58
-        ),
-        RestrictedTargetApp(
-            name: "ゲームアプリ",
-            category: "対戦・ランクマッチ",
-            iconName: "gamecontroller.fill",
-            badgeText: "あと1戦だけ",
-            accentRed: 0.35,
-            accentGreen: 0.30,
-            accentBlue: 0.92
-        ),
-        RestrictedTargetApp(
-            name: "マンガアプリ",
-            category: "一気読み・課金誘惑",
-            iconName: "book.closed.fill",
-            badgeText: "全話無料トラップ",
-            accentRed: 0.98,
-            accentGreen: 0.52,
-            accentBlue: 0.08
+        WorkoutExercise(
+            name: "プロテイン注入",
+            iconName: "bolt.heart.fill",
+            powerGain: 3,
+            kcalGain: 12,
+            dumbbellWeightKg: 25,
+            accentColor: PandaGymTheme.duoOrange,
+            shadowColor: PandaGymTheme.duoOrangeDark,
+            calloutLine: "筋肉に栄養ブチ込み完了！！"
         )
     ]
 }
 
-/// 制限パンダの表情・ポーズ状態
-enum PandaExpressionMood: Equatable {
-    case cheering     // 選択画面：ワクワク＆煽り気味
-    case menacing     // 警告画面：本気モード・ニヤリ
-    case smugSitting  // ブロック画面：ニヤニヤ笑いながら「10分だけ待とうぜwww」の上に座る
-}
+final class KintorePandaStore: ObservableObject {
+    @Published var musclePower: Int = 0
+    @Published var totalReps: Int = 0
+    @Published var totalKcal: Int = 0
+    @Published var currentWeightKg: Int = 10
 
-/// 画面遷移ルート
-enum SeigenRoute: Equatable {
-    case selection                  // 制限対象アプリ複数選択画面
-    case activeHub                  // 制限中ハブ画面（アプリをタップして起動テスト）
-    case blocked(RestrictedTargetApp) // 制限中アプリを開こうとしたときのブロック画面
-}
+    @Published var isLiftingNow: Bool = false
+    @Published var liftCycleTick: Int = 0
+    @Published var speechBubbleText: String = "うぅ…俺、まだガリガリだ…タップしてダンベル持ち上げてくれ！"
+    @Published var screamBannerText: String? = nil
+    @Published var showMuscleShowcaseSheet: Bool = false
+    @Published var showEvoFlash: Bool = false
 
-/// 制限パンダ全体の状態とタイマーを管理するストア
-final class SeigenPandaStore: ObservableObject {
-    @Published var availableApps: [RestrictedTargetApp] = RestrictedTargetApp.sampleApps
-    @Published var selectedAppIDs: Set<UUID> = []
-    @Published var lockedApps: [RestrictedTargetApp] = []
-    @Published var lockStartedAt: Date? = nil
-    @Published var lockDuration: TimeInterval = 600 // 10分 = 600秒
-    @Published var route: SeigenRoute = .selection
-    @Published var showFinalWarningSheet: Bool = false
-    @Published var now: Date = Date()
+    private var liftResetTask: Task<Void, Never>?
+    private var screamHideTask: Task<Void, Never>?
 
-    private var clockCancellable: AnyCancellable?
-
-    init() {
-        startClock()
+    var stage: MuscleStage {
+        MuscleStage.from(musclePower: musclePower)
     }
 
-    private func startClock() {
-        clockCancellable = Timer.publish(every: 1.0, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] currentDate in
-                Task { @MainActor in
-                    self?.now = currentDate
-                }
-            }
+    var nextStageThreshold: Int {
+        switch stage {
+        case .skinny: return 6
+        case .toning: return 15
+        case .buffed: return 28
+        case .ultraBeast: return 45
+        }
     }
 
-    var selectedApps: [RestrictedTargetApp] {
-        availableApps.filter { selectedAppIDs.contains($0.id) }
+    var prevStageThreshold: Int {
+        switch stage {
+        case .skinny: return 0
+        case .toning: return 6
+        case .buffed: return 15
+        case .ultraBeast: return 28
+        }
     }
 
-    var isLockActive: Bool {
-        guard let startedAt = lockStartedAt else { return false }
-        return startedAt.addingTimeInterval(lockDuration).timeIntervalSince(now) > 0
+    var stageProgress: Double {
+        let span = max(1, nextStageThreshold - prevStageThreshold)
+        let current = max(0, musclePower - prevStageThreshold)
+        return min(1.0, Double(current) / Double(span))
     }
 
-    var remainingSeconds: Int {
-        guard let startedAt = lockStartedAt else { return 0 }
-        let diff = Int(startedAt.addingTimeInterval(lockDuration).timeIntervalSince(now))
-        return max(0, diff)
-    }
+    private static let skinnyLines = [
+        "うぅ…風で吹き飛びそう…タップしてダンベル上げてくれ！",
+        "腕が細すぎる…もっとダンベル持ち上げて鍛えたい！",
+        "ヨロヨロ…でも気合はある！タップして持ち上げろ！"
+    ]
 
-    var formattedCountdown: String {
-        let total = remainingSeconds
-        let mins = total / 60
-        let secs = total % 60
-        return String(format: "%02d:%02d", mins, secs)
-    }
+    private static let toningLines = [
+        "おっ！ちょっと筋肉が起きてきたぞ！もっと上げろ！",
+        "いい感じにパンプしてきた！まだまだいけるぜ！",
+        "鏡見てみろ、線が出てきたぞ！タップ続行だ！"
+    ]
 
-    func toggleAppSelection(_ id: UUID) {
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.68)) {
-            if selectedAppIDs.contains(id) {
-                selectedAppIDs.remove(id)
-            } else {
-                selectedAppIDs.insert(id)
+    private static let muscularScreamLines = [
+        "筋トレしろ！！サボってないで今すぐ筋トレしろ！！",
+        "筋トレした成果がこれだぞ！！この腕を見ろ！！",
+        "筋肉は裏切らない！オマエも限界まで筋トレしろ！！",
+        "この大胸筋と上腕二頭筋を見ろ！筋トレした成果がこれだぞ！！",
+        "休んでる暇があるなら筋トレしろ！もっと重いの上げろ！！"
+    ]
+
+    /// パンダ本体やメインボタンをタップしてダンベルを持ち上げる
+    func performDumbbellLift(exercise: WorkoutExercise? = nil) {
+        let previousStage = stage
+
+        let gain = exercise?.powerGain ?? (stage.isMuscular ? 2 : 1)
+        let kcal = exercise?.kcalGain ?? (stage.isMuscular ? 16 : 10)
+        let weight = exercise?.dumbbellWeightKg ?? (10 + musclePower * 2)
+
+        let haptic = UIImpactFeedbackGenerator(style: stage.isMuscular ? .heavy : .medium)
+        haptic.impactOccurred()
+
+        musclePower += gain
+        totalReps += 1
+        totalKcal += kcal
+        currentWeightKg = weight
+        liftCycleTick += 1
+
+        let newStage = stage
+        if newStage > previousStage {
+            triggerStageEvolution(to: newStage)
+        } else if let customCallout = exercise?.calloutLine, newStage.isMuscular {
+            speechBubbleText = "\(customCallout) 筋トレしろ！！"
+        } else {
+            speechBubbleText = pickSpeechLine(for: newStage)
+        }
+
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.55)) {
+            isLiftingNow = true
+        }
+
+        liftResetTask?.cancel()
+        liftResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 420_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.68)) {
+                isLiftingNow = false
             }
         }
     }
 
-    func clearSelection() {
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
-            selectedAppIDs.removeAll()
+    /// 「筋トレしろ！」の熱い叫びを全力で伝える
+    func shoutMuscleWillpower() {
+        let haptic = UINotificationFeedbackGenerator()
+        haptic.notificationOccurred(.success)
+
+        liftCycleTick += 1
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.55)) {
+            isLiftingNow = true
+        }
+
+        if musclePower < MuscleStage.buffed.rawValue {
+            musclePower = MuscleStage.buffed.rawValue
+            currentWeightKg = max(currentWeightKg, 30)
+            triggerStageEvolution(to: .buffed)
+        }
+
+        let shout = Self.muscularScreamLines.randomElement() ?? "筋トレしろ！！"
+        speechBubbleText = shout
+
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.62)) {
+            screamBannerText = shout
+        }
+
+        liftResetTask?.cancel()
+        liftResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                isLiftingNow = false
+            }
+        }
+
+        screamHideTask?.cancel()
+        screamHideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) {
+                screamBannerText = nil
+            }
         }
     }
 
-    func openFinalWarning() {
-        guard !selectedAppIDs.isEmpty else { return }
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-        showFinalWarningSheet = true
-    }
-
-    func cancelFinalWarning() {
-        showFinalWarningSheet = false
-    }
-
-    /// 「この操作は元に戻せません。」を確認したうえで制限を開始する
-    func confirmPermanentLock() {
-        guard !selectedAppIDs.isEmpty else { return }
-        let targets = selectedApps
-        showFinalWarningSheet = false
-
+    private func triggerStageEvolution(to newStage: MuscleStage) {
         let notifier = UINotificationFeedbackGenerator()
-        notifier.notificationOccurred(.warning)
+        notifier.notificationOccurred(.success)
 
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.76)) {
-            lockedApps = targets
-            lockStartedAt = Date()
-            lockDuration = 600
-            route = .activeHub
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) {
+            showEvoFlash = true
+        }
+
+        if newStage.isMuscular {
+            speechBubbleText = "ムキムキになったぞ！！筋トレした成果がこれだぞ！！さあオマエも筋トレしろ！！"
+            screamBannerText = "筋トレしろ！！これが鍛え抜いた筋肉だ！！"
+        } else {
+            speechBubbleText = "\(newStage.title)に進化したぞ！まだまだ鍛えるぞ！"
+        }
+
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 750_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) {
+                showEvoFlash = false
+            }
         }
     }
 
-    /// 制限中のアプリを起動しようとしたときのブロック画面へ遷移
-    func attemptLaunchApp(_ app: RestrictedTargetApp) {
-        let generator = UIImpactFeedbackGenerator(style: .rigid)
-        generator.impactOccurred()
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
-            route = .blocked(app)
+    private func pickSpeechLine(for currentStage: MuscleStage) -> String {
+        switch currentStage {
+        case .skinny:
+            return Self.skinnyLines.randomElement() ?? "うぅ…ダンベル上げてくれ！"
+        case .toning:
+            return Self.toningLines.randomElement() ?? "いい感じだぞ！"
+        case .buffed, .ultraBeast:
+            return Self.muscularScreamLines.randomElement() ?? "筋トレしろ！！"
         }
     }
 
-    func returnToActiveHub() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-            route = .activeHub
-        }
-    }
-
-    /// 検証・デモ用のリセット処理
-    func resetDemoState() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-            lockStartedAt = nil
-            lockedApps.removeAll()
-            selectedAppIDs.removeAll()
-            route = .selection
+    func resetGym() {
+        liftResetTask?.cancel()
+        screamHideTask?.cancel()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
+            musclePower = 0
+            totalReps = 0
+            totalKcal = 0
+            currentWeightKg = 10
+            isLiftingNow = false
+            screamBannerText = nil
+            showEvoFlash = false
+            speechBubbleText = "うぅ…俺、まだガリガリだ…タップしてダンベル持ち上げてくれ！"
         }
     }
 }
@@ -253,12 +343,10 @@ final class SeigenPandaStore: ObservableObject {
 // MARK: - 3. デュオリンゴ風カラー＆3D押し込みボタン
 // ============================================================================
 
-enum PandaTheme {
-    static let canvasTop = Color(red: 0.97, green: 0.99, blue: 0.96)
-    static let canvasBottom = Color(red: 0.92, green: 0.97, blue: 0.91)
+enum PandaGymTheme {
     static let cardSurface = Color.white
-    static let cardBorder = Color(red: 0.86, green: 0.90, blue: 0.85)
-    static let cardShadow = Color(red: 0.76, green: 0.81, blue: 0.75)
+    static let cardBorder = Color(red: 0.85, green: 0.90, blue: 0.84)
+    static let cardShadow = Color(red: 0.74, green: 0.81, blue: 0.73)
 
     static let duoGreen = Color(red: 0.35, green: 0.80, blue: 0.01)
     static let duoGreenDark = Color(red: 0.24, green: 0.58, blue: 0.00)
@@ -272,11 +360,13 @@ enum PandaTheme {
     static let duoBlue = Color(red: 0.11, green: 0.69, blue: 0.98)
     static let duoBlueDark = Color(red: 0.06, green: 0.48, blue: 0.75)
 
-    static let inkPrimary = Color(red: 0.15, green: 0.17, blue: 0.20)
-    static let inkSecondary = Color(red: 0.45, green: 0.49, blue: 0.54)
+    static let duoOrange = Color(red: 1.00, green: 0.52, blue: 0.04)
+    static let duoOrangeDark = Color(red: 0.75, green: 0.34, blue: 0.00)
+
+    static let inkPrimary = Color(red: 0.14, green: 0.17, blue: 0.20)
+    static let inkSecondary = Color(red: 0.44, green: 0.49, blue: 0.54)
 }
 
-/// デュオリンゴ風の分厚い3D押し込みボタン
 struct Duo3DButton: View {
     let title: String
     let subtitle: String?
@@ -284,7 +374,6 @@ struct Duo3DButton: View {
     let faceColor: Color
     let shadowColor: Color
     let textColor: Color
-    let isDisabled: Bool
     let height: CGFloat
     let action: () -> Void
 
@@ -294,10 +383,9 @@ struct Duo3DButton: View {
         title: String,
         subtitle: String? = nil,
         systemImage: String? = nil,
-        faceColor: Color = PandaTheme.duoGreen,
-        shadowColor: Color = PandaTheme.duoGreenDark,
+        faceColor: Color = PandaGymTheme.duoGreen,
+        shadowColor: Color = PandaGymTheme.duoGreenDark,
         textColor: Color = .white,
-        isDisabled: Bool = false,
         height: CGFloat = 58,
         action: @escaping () -> Void
     ) {
@@ -307,26 +395,22 @@ struct Duo3DButton: View {
         self.faceColor = faceColor
         self.shadowColor = shadowColor
         self.textColor = textColor
-        self.isDisabled = isDisabled
         self.height = height
         self.action = action
     }
 
     var body: some View {
         Button {
-            guard !isDisabled else { return }
-            let generator = UIImpactFeedbackGenerator(style: .medium)
-            generator.impactOccurred()
             action()
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(isDisabled ? Color.gray.opacity(0.6) : shadowColor)
+                    .fill(shadowColor)
                     .frame(height: height)
                     .offset(y: depth)
 
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(isDisabled ? Color.gray.opacity(0.42) : faceColor)
+                    .fill(faceColor)
                     .frame(height: height)
                     .overlay(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -341,7 +425,7 @@ struct Duo3DButton: View {
                             }
                             VStack(spacing: 1) {
                                 Text(title)
-                                    .font(.system(size: 18, weight: .black, design: .rounded))
+                                    .font(.system(size: 17, weight: .black, design: .rounded))
                                 if let subtitle {
                                     Text(subtitle)
                                         .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -349,481 +433,692 @@ struct Duo3DButton: View {
                                 }
                             }
                         }
-                        .foregroundColor(isDisabled ? Color.white.opacity(0.8) : textColor)
-                        .padding(.horizontal, 16)
+                        .foregroundColor(textColor)
+                        .padding(.horizontal, 14)
                     )
             }
             .padding(.bottom, depth)
         }
-        .buttonStyle(Duo3DPressStyle(depth: depth, isDisabled: isDisabled))
-        .disabled(isDisabled)
+        .buttonStyle(Duo3DPressStyle(depth: depth))
     }
 }
 
 private struct Duo3DPressStyle: ButtonStyle {
     let depth: CGFloat
-    let isDisabled: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        let pressed = configuration.isPressed && !isDisabled
+        let pressed = configuration.isPressed
         return configuration.label
             .offset(y: pressed ? depth - 1 : 0)
             .scaleEffect(pressed ? 0.99 : 1.0)
-            .animation(.spring(response: 0.16, dampingFraction: 0.65), value: pressed)
+            .animation(.spring(response: 0.15, dampingFraction: 0.65), value: pressed)
     }
 }
 
 // ============================================================================
-// MARK: - 4. 制限パンダ キャラクタービュー＆アニメーション
+// MARK: - 4. ジム背景＆ダンベルを持ち上げる筋肉進化パンダ
 // ============================================================================
 
-struct SeigenPandaCharacterView: View {
-    let mood: PandaExpressionMood
-    var size: CGFloat = 156
-
-    @State private var breathe = false
-    @State private var blinkOrWink = false
-    @State private var earTwitch = false
-    @State private var bounce = false
-
-    var body: some View {
-        ZStack {
-            // 接地影
-            Ellipse()
-                .fill(Color.black.opacity(mood == .smugSitting ? 0.24 : 0.12))
-                .frame(width: size * 0.72, height: size * 0.15)
-                .scaleEffect(breathe ? 0.94 : 1.04)
-                .offset(y: size * 0.44)
-
-            // パンダ全身
-            ZStack {
-                pandaEar(isLeft: true)
-                    .rotationEffect(.degrees(earTwitch ? -16 : -6), anchor: .bottomTrailing)
-                    .offset(x: -size * 0.30, y: -size * 0.26)
-
-                pandaEar(isLeft: false)
-                    .rotationEffect(.degrees(earTwitch ? 14 : 6), anchor: .bottomLeading)
-                    .offset(x: size * 0.30, y: -size * 0.26)
-
-                pandaTorso
-                pandaArm(isLeft: true)
-                pandaArm(isLeft: false)
-                pandaFeet
-                pandaHead
-                    .offset(y: -size * 0.16)
-            }
-            .scaleEffect(
-                x: breathe ? 1.03 : 0.98,
-                y: breathe ? 0.97 : 1.03,
-                anchor: .bottom
-            )
-            .offset(y: bounce ? -4 : 2)
-        }
-        .frame(width: size, height: size)
-        .onAppear {
-            startLoops()
-        }
-    }
-
-    private func startLoops() {
-        withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
-            breathe = true
-        }
-        withAnimation(.easeInOut(duration: mood == .smugSitting ? 0.72 : 1.1).repeatForever(autoreverses: true)) {
-            bounce = true
-        }
-        Task { @MainActor in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 2_300_000_000)
-                guard !Task.isCancelled else { break }
-                withAnimation(.easeInOut(duration: 0.12)) {
-                    blinkOrWink = true
-                }
-                try? await Task.sleep(nanoseconds: 240_000_000)
-                guard !Task.isCancelled else { break }
-                withAnimation(.easeInOut(duration: 0.12)) {
-                    blinkOrWink = false
-                }
-                try? await Task.sleep(nanoseconds: 1_350_000_000)
-                guard !Task.isCancelled else { break }
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    earTwitch = true
-                }
-                try? await Task.sleep(nanoseconds: 220_000_000)
-                guard !Task.isCancelled else { break }
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    earTwitch = false
-                }
-            }
-        }
-    }
-
-    private func pandaEar(isLeft: Bool) -> some View {
-        let highlightOffsetX: CGFloat = isLeft ? -size * 0.03 : size * 0.03
-        let highlightOffsetY: CGFloat = -size * 0.03
-        let earSize = size * 0.25
-        let earHeight = size * 0.27
-        let dotSize = size * 0.12
-
-        return Ellipse()
-            .fill(PandaTheme.inkPrimary)
-            .frame(width: earSize, height: earHeight)
-            .overlay(
-                Ellipse()
-                    .fill(Color.white.opacity(0.14))
-                    .frame(width: dotSize, height: dotSize)
-                    .offset(x: highlightOffsetX, y: highlightOffsetY)
-            )
-    }
-
-    private var pandaTorso: some View {
-        ZStack {
-            Capsule()
-                .fill(Color.white)
-                .frame(width: size * 0.56, height: size * 0.52)
-                .overlay(
-                    Capsule()
-                        .stroke(PandaTheme.inkPrimary, lineWidth: max(2.5, size * 0.022))
-                )
-                .offset(y: size * 0.14)
-
-            Path { path in
-                let w = size * 0.56
-                let h = size * 0.22
-                path.move(to: CGPoint(x: -w * 0.48, y: 0))
-                path.addQuadCurve(to: CGPoint(x: 0, y: h * 0.65), control: CGPoint(x: -w * 0.24, y: h * 0.45))
-                path.addQuadCurve(to: CGPoint(x: w * 0.48, y: 0), control: CGPoint(x: w * 0.24, y: h * 0.45))
-                path.addLine(to: CGPoint(x: w * 0.44, y: h * 0.85))
-                path.addQuadCurve(to: CGPoint(x: 0, y: h * 1.15), control: CGPoint(x: w * 0.22, y: h * 1.05))
-                path.addQuadCurve(to: CGPoint(x: -w * 0.44, y: h * 0.85), control: CGPoint(x: -w * 0.22, y: h * 1.05))
-                path.closeSubpath()
-            }
-            .fill(PandaTheme.inkPrimary)
-            .frame(width: size * 0.56, height: size * 0.22)
-            .offset(y: size * 0.03)
-        }
-    }
-
-    private func pandaArm(isLeft: Bool) -> some View {
-        let angle: Double = {
-            switch mood {
-            case .cheering: return isLeft ? -38 : 38
-            case .menacing: return isLeft ? -18 : 24
-            case .smugSitting: return isLeft ? -24 : 26
-            }
-        }()
-
-        return Capsule()
-            .fill(PandaTheme.inkPrimary)
-            .frame(width: size * 0.17, height: size * 0.34)
-            .offset(y: size * 0.06)
-            .rotationEffect(.degrees(angle + (breathe ? (isLeft ? -4 : 4) : 0)), anchor: .top)
-            .offset(x: isLeft ? -size * 0.29 : size * 0.29, y: -size * 0.02)
-    }
-
-    private var pandaFeet: some View {
-        HStack(spacing: size * 0.14) {
-            ForEach(0..<2, id: \.self) { idx in
-                Ellipse()
-                    .fill(PandaTheme.inkPrimary)
-                    .frame(width: size * 0.20, height: size * 0.14)
-                    .rotationEffect(.degrees(idx == 0 ? -12 : 12))
-            }
-        }
-        .offset(y: mood == .smugSitting ? size * 0.36 : size * 0.35)
-    }
-
-    private var pandaHead: some View {
-        ZStack {
-            Ellipse()
-                .fill(Color.white)
-                .frame(width: size * 0.66, height: size * 0.56)
-                .overlay(
-                    Ellipse()
-                        .stroke(PandaTheme.inkPrimary, lineWidth: max(2.8, size * 0.024))
-                )
-
-            HStack(spacing: size * 0.13) {
-                Ellipse()
-                    .fill(PandaTheme.inkPrimary)
-                    .frame(width: size * 0.18, height: size * 0.22)
-                    .rotationEffect(.degrees(-18))
-                Ellipse()
-                    .fill(PandaTheme.inkPrimary)
-                    .frame(width: size * 0.18, height: size * 0.22)
-                    .rotationEffect(.degrees(18))
-            }
-            .offset(y: -size * 0.02)
-
-            HStack(spacing: size * 0.17) {
-                pandaEye(isLeft: true)
-                pandaEye(isLeft: false)
-            }
-            .offset(y: -size * 0.02)
-
-            HStack(spacing: size * 0.32) {
-                Circle()
-                    .fill(Color(red: 1.0, green: 0.45, blue: 0.55).opacity(0.55))
-                    .frame(width: size * 0.085, height: size * 0.085)
-                Circle()
-                    .fill(Color(red: 1.0, green: 0.45, blue: 0.55).opacity(0.55))
-                    .frame(width: size * 0.085, height: size * 0.085)
-            }
-            .offset(y: size * 0.065)
-
-            Ellipse()
-                .fill(PandaTheme.inkPrimary)
-                .frame(width: size * 0.085, height: size * 0.058)
-                .offset(y: size * 0.04)
-
-            smugMouth
-                .offset(y: size * 0.125)
-        }
-    }
-
-    private func pandaEye(isLeft: Bool) -> some View {
-        ZStack {
-            if blinkOrWink {
-                Capsule()
-                    .fill(Color.white)
-                    .frame(width: size * 0.08, height: size * 0.022)
-            } else if mood == .smugSitting && !isLeft {
-                Path { path in
-                    path.move(to: CGPoint(x: 0, y: size * 0.04))
-                    path.addQuadCurve(
-                        to: CGPoint(x: size * 0.08, y: size * 0.04),
-                        control: CGPoint(x: size * 0.04, y: -size * 0.02)
-                    )
-                }
-                .stroke(Color.white, style: StrokeStyle(lineWidth: size * 0.026, lineCap: .round))
-                .frame(width: size * 0.08, height: size * 0.05)
-            } else {
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: size * 0.075, height: size * 0.075)
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: size * 0.032, height: size * 0.032)
-                    .offset(x: size * 0.015, y: -size * 0.015)
-            }
-        }
-    }
-
-    private var smugMouth: some View {
-        switch mood {
-        case .smugSitting, .menacing:
-            Path { path in
-                path.move(to: CGPoint(x: -size * 0.09, y: -size * 0.01))
-                path.addQuadCurve(
-                    to: CGPoint(x: size * 0.10, y: -size * 0.03),
-                    control: CGPoint(x: size * 0.01, y: size * 0.055)
-                )
-            }
-            .stroke(PandaTheme.inkPrimary, style: StrokeStyle(lineWidth: max(2.4, size * 0.02), lineCap: .round))
-            .frame(width: size * 0.2, height: size * 0.07)
-
-        case .cheering:
-            Path { path in
-                path.move(to: CGPoint(x: -size * 0.075, y: -size * 0.01))
-                path.addQuadCurve(
-                    to: CGPoint(x: size * 0.075, y: -size * 0.01),
-                    control: CGPoint(x: 0, y: size * 0.045)
-                )
-            }
-            .stroke(PandaTheme.inkPrimary, style: StrokeStyle(lineWidth: max(2.4, size * 0.02), lineCap: .round))
-            .frame(width: size * 0.16, height: size * 0.06)
-        }
-    }
-}
-
-// ============================================================================
-// MARK: - 5. ルート画面＆各画面ビュー
-// ============================================================================
-
-struct SeigenPandaRootView: View {
-    @EnvironmentObject var store: SeigenPandaStore
-
+struct GymArenaBackgroundView: View {
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [PandaTheme.canvasTop, PandaTheme.canvasBottom],
+                colors: [
+                    Color(red: 0.95, green: 0.98, blue: 0.94),
+                    Color(red: 0.89, green: 0.95, blue: 0.88)
+                ],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .ignoresSafeArea()
 
-            switch store.route {
-            case .selection:
-                PandaAppSelectionView()
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .leading).combined(with: .opacity),
-                        removal: .move(edge: .leading).combined(with: .opacity)
-                    ))
+            // ジム上部の「GYM」バナー＆ミラーライン
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "dumbbell.fill")
+                        .font(.system(size: 14, weight: .black))
+                        .foregroundColor(PandaGymTheme.duoOrange)
+                    Text("PANDA IRON GYM")
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .tracking(1.4)
+                        .foregroundColor(PandaGymTheme.inkSecondary)
+                    Image(systemName: "dumbbell.fill")
+                        .font(.system(size: 14, weight: .black))
+                        .foregroundColor(PandaGymTheme.duoOrange)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule()
+                        .fill(Color.white.opacity(0.85))
+                        .overlay(Capsule().stroke(PandaGymTheme.cardBorder, lineWidth: 1.5))
+                )
+                .padding(.top, 12)
 
-            case .activeHub:
-                PandaActiveHubView()
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .move(edge: .trailing).combined(with: .opacity)
-                    ))
+                Spacer()
 
-            case .blocked(let app):
-                PandaBlockedScreenView(targetApp: app)
-                    .transition(.scale(scale: 0.96).combined(with: .opacity))
+                // ジム床（木目調＆ゴムマットライン）
+                VStack(spacing: 0) {
+                    Rectangle()
+                        .fill(PandaGymTheme.cardBorder)
+                        .frame(height: 3)
+
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.87, green: 0.74, blue: 0.56),
+                            Color(red: 0.78, green: 0.63, blue: 0.44)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 110)
+                    .overlay(
+                        HStack(spacing: 28) {
+                            ForEach(0..<6, id: \.self) { _ in
+                                Rectangle()
+                                    .fill(Color.black.opacity(0.06))
+                                    .frame(width: 2)
+                            }
+                        }
+                    )
+                }
             }
-        }
-        .sheet(isPresented: $store.showFinalWarningSheet) {
-            if #available(iOS 16.0, *) {
-                PandaFinalWarningSheet()
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-            } else {
-                PandaFinalWarningSheet()
-            }
+            .ignoresSafeArea(edges: .bottom)
         }
     }
 }
 
-/// 1. 制限したいアプリ複数選択画面
-struct PandaAppSelectionView: View {
-    @EnvironmentObject var store: SeigenPandaStore
+struct KintorePandaCharacterView: View {
+    let stage: MuscleStage
+    let isLifting: Bool
+    let liftTick: Int
+    var size: CGFloat = 196
+
+    @State private var idleBob = false
+    @State private var blink = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("制限パンダ")
-                            .font(.system(size: 28, weight: .black, design: .rounded))
-                            .foregroundColor(PandaTheme.inkPrimary)
-                        Text("制限したいアプリを複数選択してね！")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundColor(PandaTheme.inkSecondary)
-                    }
+        ZStack {
+            // 接地影
+            Ellipse()
+                .fill(Color.black.opacity(0.16))
+                .frame(width: size * 0.76 * stage.bodyWidthScale, height: size * 0.14)
+                .offset(y: size * 0.45)
 
-                    Spacer()
+            // パンダ全身＋ダンベル
+            ZStack {
+                // 後ろの脚
+                pandaLeg(isLeft: true)
+                    .offset(x: -size * 0.16 * stage.legThicknessScale, y: size * 0.30)
 
-                    SeigenPandaCharacterView(mood: .cheering, size: 92)
-                }
-                .padding(16)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(PandaTheme.cardSurface)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .stroke(PandaTheme.cardBorder, lineWidth: 2)
-                        )
-                        .shadow(color: PandaTheme.cardShadow.opacity(0.6), radius: 0, x: 0, y: 4)
-                )
+                // 前の脚
+                pandaLeg(isLeft: false)
+                    .offset(x: size * 0.16 * stage.legThicknessScale, y: size * 0.30)
 
-                HStack {
-                    Text("選択中: \(store.selectedAppIDs.count) 個")
-                        .font(.system(size: 14, weight: .black, design: .rounded))
-                        .foregroundColor(PandaTheme.inkPrimary)
+                // 奥の腕（ダンベルを保持）
+                pandaArmWithDumbbell(isLeft: true)
+                    .offset(x: -size * 0.28 * stage.bodyWidthScale, y: size * 0.03)
 
-                    Spacer()
+                // 胴体（ガリガリ〜ムキムキに変化）
+                pandaTorso
+                    .offset(y: size * 0.12)
 
-                    if !store.selectedAppIDs.isEmpty {
-                        Button {
-                            store.clearSelection()
-                        } label: {
-                            Text("選択解除")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundColor(PandaTheme.duoRed)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Capsule().fill(PandaTheme.duoRed.opacity(0.12)))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                // 手前の腕（タップでぐいっとダンベルを持ち上げる！）
+                pandaArmWithDumbbell(isLeft: false)
+                    .offset(x: size * 0.28 * stage.bodyWidthScale, y: size * 0.03)
 
-                VStack(spacing: 12) {
-                    ForEach(store.availableApps) { app in
-                        let isSelected = store.selectedAppIDs.contains(app.id)
-
-                        Button {
-                            store.toggleAppSelection(app.id)
-                        } label: {
-                            HStack(spacing: 14) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .fill(app.accentColor.opacity(0.16))
-                                        .frame(width: 50, height: 50)
-                                    Image(systemName: app.iconName)
-                                        .font(.system(size: 22, weight: .bold))
-                                        .foregroundColor(app.accentColor)
-                                }
-
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(app.name)
-                                        .font(.system(size: 16, weight: .black, design: .rounded))
-                                        .foregroundColor(PandaTheme.inkPrimary)
-                                    Text("\(app.category) • \(app.badgeText)")
-                                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                                        .foregroundColor(PandaTheme.inkSecondary)
-                                        .lineLimit(1)
-                                }
-
-                                Spacer()
-
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(isSelected ? PandaTheme.duoGreen : Color.gray.opacity(0.15))
-                                        .frame(width: 28, height: 28)
-                                    if isSelected {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 14, weight: .black))
-                                            .foregroundColor(.white)
-                                    }
-                                }
-                            }
-                            .padding(14)
-                            .background(
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .fill(PandaTheme.cardSurface)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                            .stroke(isSelected ? PandaTheme.duoGreen : PandaTheme.cardBorder, lineWidth: isSelected ? 2.5 : 2)
-                                    )
-                                    .shadow(color: PandaTheme.cardShadow.opacity(0.55), radius: 0, x: 0, y: 4)
-                            )
-                            .scaleEffect(isSelected ? 1.01 : 1.0)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                Duo3DButton(
-                    title: "制限をする",
-                    subtitle: store.selectedAppIDs.isEmpty ? "1つ以上アプリを選択してください" : "\(store.selectedAppIDs.count)個のアプリを10分間ロック",
-                    systemImage: "lock.shield.fill",
-                    faceColor: PandaTheme.duoGreen,
-                    shadowColor: PandaTheme.duoGreenDark,
-                    isDisabled: store.selectedAppIDs.isEmpty,
-                    action: {
-                        store.openFinalWarning()
-                    }
-                )
-                .padding(.top, 6)
+                // 頭＆表情
+                pandaHead
+                    .offset(y: -size * 0.21)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 28)
+            .offset(y: idleBob ? -3 : 3)
+            .scaleEffect(
+                x: isLifting ? 1.05 : 1.0,
+                y: isLifting ? 0.96 : 1.0,
+                anchor: .bottom
+            )
+        }
+        .frame(width: size * 1.45, height: size)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.15).repeatForever(autoreverses: true)) {
+                idleBob = true
+            }
+            Task { @MainActor in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 2_600_000_000)
+                    guard !Task.isCancelled else { break }
+                    withAnimation(.easeInOut(duration: 0.12)) { blink = true }
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    guard !Task.isCancelled else { break }
+                    withAnimation(.easeInOut(duration: 0.12)) { blink = false }
+                }
+            }
+        }
+        .onChange(of: liftTick) { _ in
+            // 持ち上げアニメーションは isLifting と armLiftAngle で表現
+        }
+    }
+
+    private var armLiftAngle: Double {
+        if isLifting {
+            return stage.isMuscular ? -128 : -96
+        }
+        return stage.isMuscular ? -48 : -22
+    }
+
+    private func pandaLeg(isLeft: Bool) -> some View {
+        let legW = size * 0.16 * stage.legThicknessScale
+        let legH = size * 0.22
+        return Capsule()
+            .fill(PandaGymTheme.inkPrimary)
+            .frame(width: legW, height: legH)
+            .overlay(
+                Capsule()
+                    .stroke(Color.white.opacity(0.15), lineWidth: 1.5)
+            )
+            .rotationEffect(.degrees(isLeft ? -8 : 8))
+    }
+
+    private var pandaTorso: some View {
+        let torsoW = size * 0.52 * stage.bodyWidthScale
+        let torsoH = size * 0.44
+        return ZStack {
+            Capsule()
+                .fill(Color.white)
+                .frame(width: torsoW, height: torsoH)
+                .overlay(
+                    Capsule()
+                        .stroke(PandaGymTheme.inkPrimary, lineWidth: 3)
+                )
+
+            // 黒い腹巻き模様
+            Path { path in
+                let w = torsoW * 0.92
+                let h = torsoH * 0.42
+                path.move(to: CGPoint(x: -w * 0.5, y: -h * 0.2))
+                path.addQuadCurve(
+                    to: CGPoint(x: w * 0.5, y: -h * 0.2),
+                    control: CGPoint(x: 0, y: h * 0.35)
+                )
+                path.addLine(to: CGPoint(x: w * 0.46, y: h * 0.65))
+                path.addQuadCurve(
+                    to: CGPoint(x: -w * 0.46, y: h * 0.65),
+                    control: CGPoint(x: 0, y: h * 0.95)
+                )
+                path.closeSubpath()
+            }
+            .fill(PandaGymTheme.inkPrimary)
+            .frame(width: torsoW * 0.92, height: torsoH * 0.42)
+            .offset(y: torsoH * 0.04)
+
+            // ムキムキ段階では胸筋＆腹筋ラインがクッキリ浮き出る！
+            if stage.isMuscular {
+                HStack(spacing: torsoW * 0.08) {
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(PandaGymTheme.inkPrimary.opacity(0.65), lineWidth: 2.5)
+                        .frame(width: torsoW * 0.30, height: torsoH * 0.22)
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(PandaGymTheme.inkPrimary.opacity(0.65), lineWidth: 2.5)
+                        .frame(width: torsoW * 0.30, height: torsoH * 0.22)
+                }
+                .offset(y: -torsoH * 0.14)
+            }
+        }
+    }
+
+    private func pandaArmWithDumbbell(isLeft: Bool) -> some View {
+        let armW = size * 0.16 * stage.armThicknessScale
+        let armH = size * 0.34
+        let dirSign: Double = isLeft ? -1.0 : 1.0
+        let angle = dirSign * armLiftAngle
+
+        return ZStack(alignment: .bottom) {
+            Capsule()
+                .fill(PandaGymTheme.inkPrimary)
+                .frame(width: armW, height: armH)
+                .overlay(
+                    Capsule()
+                        .stroke(Color.white.opacity(0.18), lineWidth: 1.5)
+                )
+
+            // 手先で握るダンベル
+            dumbbellProp
+                .offset(y: size * 0.03)
+        }
+        .frame(width: max(armW, size * 0.32), height: armH + size * 0.06, alignment: .top)
+        .rotationEffect(.degrees(angle), anchor: .top)
+    }
+
+    private var dumbbellProp: some View {
+        let plateScale: CGFloat = stage.isMuscular ? 1.25 : 0.95
+        return HStack(spacing: 0) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(PandaGymTheme.duoBlue)
+                .frame(width: 10 * plateScale, height: 26 * plateScale)
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(PandaGymTheme.inkPrimary, lineWidth: 2))
+
+            Rectangle()
+                .fill(Color.gray.opacity(0.85))
+                .frame(width: 22, height: 7)
+                .overlay(Rectangle().stroke(PandaGymTheme.inkPrimary, lineWidth: 1.5))
+
+            RoundedRectangle(cornerRadius: 3)
+                .fill(PandaGymTheme.duoBlue)
+                .frame(width: 10 * plateScale, height: 26 * plateScale)
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(PandaGymTheme.inkPrimary, lineWidth: 2))
+        }
+    }
+
+    private var pandaHead: some View {
+        let headW = size * 0.56
+        let headH = size * 0.46
+        return ZStack {
+            // 耳
+            HStack(spacing: headW * 0.68) {
+                Circle()
+                    .fill(PandaGymTheme.inkPrimary)
+                    .frame(width: size * 0.17, height: size * 0.17)
+                Circle()
+                    .fill(PandaGymTheme.inkPrimary)
+                    .frame(width: size * 0.17, height: size * 0.17)
+            }
+            .offset(y: -headH * 0.42)
+
+            // 顔輪郭
+            Ellipse()
+                .fill(Color.white)
+                .frame(width: headW, height: headH)
+                .overlay(
+                    Ellipse()
+                        .stroke(PandaGymTheme.inkPrimary, lineWidth: 3)
+                )
+
+            // 目の周りの黒パッチ
+            HStack(spacing: headW * 0.24) {
+                Ellipse()
+                    .fill(PandaGymTheme.inkPrimary)
+                    .frame(width: headW * 0.26, height: headH * 0.34)
+                    .rotationEffect(.degrees(-16))
+                Ellipse()
+                    .fill(PandaGymTheme.inkPrimary)
+                    .frame(width: headW * 0.26, height: headH * 0.34)
+                    .rotationEffect(.degrees(16))
+            }
+            .offset(y: -headH * 0.04)
+
+            // 瞳
+            HStack(spacing: headW * 0.28) {
+                eyePupil
+                eyePupil
+            }
+            .offset(y: -headH * 0.04)
+
+            // ムキムキ時は気合のハチマキ（赤＆金）
+            if stage.isMuscular {
+                Capsule()
+                    .fill(PandaGymTheme.duoRed)
+                    .frame(width: headW * 0.98, height: size * 0.075)
+                    .overlay(
+                        Capsule()
+                            .stroke(PandaGymTheme.inkPrimary, lineWidth: 2)
+                    )
+                    .offset(y: -headH * 0.26)
+            }
+
+            // 鼻
+            Ellipse()
+                .fill(PandaGymTheme.inkPrimary)
+                .frame(width: headW * 0.12, height: headH * 0.09)
+                .offset(y: headH * 0.09)
+
+            // 口（ムキムキ時は大きく叫ぶ／鍛え中はニカッと笑う）
+            mouthShape
+                .offset(y: headH * 0.24)
+        }
+    }
+
+    private var eyePupil: some View {
+        Group {
+            if blink {
+                Capsule()
+                    .fill(Color.white)
+                    .frame(width: size * 0.065, height: size * 0.018)
+            } else {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: size * 0.065, height: size * 0.065)
+            }
+        }
+    }
+
+    private var mouthShape: some View {
+        Group {
+            if isLifting || stage.isMuscular {
+                Capsule()
+                    .fill(PandaGymTheme.duoRed)
+                    .frame(width: size * 0.15, height: size * 0.085)
+                    .overlay(
+                        Capsule()
+                            .stroke(PandaGymTheme.inkPrimary, lineWidth: 2.2)
+                    )
+            } else {
+                Path { path in
+                    path.move(to: CGPoint(x: -size * 0.06, y: 0))
+                    path.addQuadCurve(
+                        to: CGPoint(x: size * 0.06, y: 0),
+                        control: CGPoint(x: 0, y: size * 0.04)
+                    )
+                }
+                .stroke(PandaGymTheme.inkPrimary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .frame(width: size * 0.14, height: size * 0.05)
+            }
         }
     }
 }
 
-/// 2. 最後の警告シート（「この操作は元に戻せません。」）
-struct PandaFinalWarningSheet: View {
-    @EnvironmentObject var store: SeigenPandaStore
+// ============================================================================
+// MARK: - 5. 筋トレパンダ メイン画面＆筋肉自慢シート
+// ============================================================================
+
+struct KintorePandaRootView: View {
+    @EnvironmentObject var store: KintorePandaStore
+
+    var body: some View {
+        ZStack {
+            GymArenaBackgroundView()
+
+            if store.showEvoFlash {
+                Color.yellow.opacity(0.28)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+
+            ScrollView {
+                VStack(spacing: 16) {
+                    headerCard
+                    speechBubbleCard
+                    gymPandaStageCard
+                    workoutActionsSection
+                    resetRow
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+                .padding(.bottom, 28)
+            }
+
+            // 「筋トレしろ！」全力アピールバナー
+            if let scream = store.screamBannerText {
+                VStack {
+                    HStack(spacing: 10) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 20, weight: .black))
+                            .foregroundColor(PandaGymTheme.duoYellow)
+                        Text(scream)
+                            .font(.system(size: 15, weight: .black, design: .rounded))
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(PandaGymTheme.duoRed)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .stroke(Color.white.opacity(0.35), lineWidth: 2)
+                            )
+                            .shadow(color: PandaGymTheme.duoRedDark, radius: 0, x: 0, y: 5)
+                    )
+                    .padding(.horizontal, 18)
+                    .padding(.top, 10)
+
+                    Spacer()
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(20)
+            }
+        }
+        .sheet(isPresented: $store.showMuscleShowcaseSheet) {
+            MuscleShowcaseSheetView()
+        }
+    }
+
+    private var headerCard: some View {
+        VStack(spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("筋トレパンダ")
+                        .font(.system(size: 26, weight: .black, design: .rounded))
+                        .foregroundColor(PandaGymTheme.inkPrimary)
+                    HStack(spacing: 6) {
+                        Text(store.stage.title)
+                            .font(.system(size: 12, weight: .black, design: .rounded))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3)
+                            .background(
+                                Capsule()
+                                    .fill(store.stage.isMuscular ? PandaGymTheme.duoOrange : PandaGymTheme.duoGreen)
+                            )
+                        Text(store.stage.badgeText)
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundColor(PandaGymTheme.inkSecondary)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    store.showMuscleShowcaseSheet = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "trophy.fill")
+                            .font(.system(size: 13, weight: .black))
+                        Text("成果を見る")
+                            .font(.system(size: 12, weight: .black, design: .rounded))
+                    }
+                    .foregroundColor(PandaGymTheme.inkPrimary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        Capsule()
+                            .fill(PandaGymTheme.duoYellow)
+                            .overlay(Capsule().stroke(PandaGymTheme.inkPrimary.opacity(0.2), lineWidth: 1.5))
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            // 筋肉進化ゲージ
+            VStack(spacing: 4) {
+                HStack {
+                    Text("筋肉パワー: \(store.musclePower)")
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .foregroundColor(PandaGymTheme.inkPrimary)
+                    Spacer()
+                    Text("次の進化まで: \(max(0, store.nextStageThreshold - store.musclePower))")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundColor(PandaGymTheme.inkSecondary)
+                }
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.gray.opacity(0.18))
+                            .frame(height: 12)
+                        Capsule()
+                            .fill(store.stage.isMuscular ? PandaGymTheme.duoOrange : PandaGymTheme.duoGreen)
+                            .frame(width: max(12, geo.size.width * store.stageProgress), height: 12)
+                            .animation(.spring(response: 0.35, dampingFraction: 0.72), value: store.stageProgress)
+                    }
+                }
+                .frame(height: 12)
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(PandaGymTheme.cardSurface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(PandaGymTheme.cardBorder, lineWidth: 2)
+                )
+                .shadow(color: PandaGymTheme.cardShadow.opacity(0.6), radius: 0, x: 0, y: 4)
+        )
+    }
+
+    private var speechBubbleCard: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: store.stage.isMuscular ? "megaphone.fill" : "quote.bubble.fill")
+                .font(.system(size: 20, weight: .black))
+                .foregroundColor(store.stage.isMuscular ? PandaGymTheme.duoRed : PandaGymTheme.duoBlue)
+                .padding(.top, 2)
+
+            Text(store.speechBubbleText)
+                .font(.system(size: 15, weight: .black, design: .rounded))
+                .foregroundColor(PandaGymTheme.inkPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(PandaGymTheme.cardSurface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(store.stage.isMuscular ? PandaGymTheme.duoRed.opacity(0.55) : PandaGymTheme.cardBorder, lineWidth: 2)
+                )
+                .shadow(color: PandaGymTheme.cardShadow.opacity(0.55), radius: 0, x: 0, y: 4)
+        )
+    }
+
+    private var gymPandaStageCard: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Label("ダンベル: \(store.currentWeightKg)kg", systemImage: "dumbbell.fill")
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .foregroundColor(PandaGymTheme.inkPrimary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(PandaGymTheme.duoBlue.opacity(0.14)))
+
+                Spacer()
+
+                Label("\(store.totalReps)回 / \(store.totalKcal)kcal", systemImage: "flame.fill")
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .foregroundColor(PandaGymTheme.duoOrangeDark)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(PandaGymTheme.duoOrange.opacity(0.16)))
+            }
+
+            Button {
+                store.performDumbbellLift()
+            } label: {
+                VStack(spacing: 6) {
+                    KintorePandaCharacterView(
+                        stage: store.stage,
+                        isLifting: store.isLiftingNow,
+                        liftTick: store.liftCycleTick,
+                        size: 190
+                    )
+
+                    Text(store.stage.isMuscular ? "タップしてさらに追い込む！（筋トレしろ！）" : "パンダをタップしてダンベルを持ち上げる！")
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .foregroundColor(PandaGymTheme.inkSecondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Color.white.opacity(0.92))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .stroke(PandaGymTheme.cardBorder, lineWidth: 2)
+                )
+                .shadow(color: PandaGymTheme.cardShadow.opacity(0.6), radius: 0, x: 0, y: 5)
+        )
+    }
+
+    private var workoutActionsSection: some View {
+        VStack(spacing: 12) {
+            Duo3DButton(
+                title: store.stage.isMuscular ? "筋トレしろ！！（気合注入）" : "ダンベルを持ち上げる！",
+                subtitle: store.stage.isMuscular ? "「筋トレした成果がこれだぞ！」と熱く煽る" : "タップするたびに筋肉が育つよ",
+                systemImage: store.stage.isMuscular ? "flame.fill" : "dumbbell.fill",
+                faceColor: store.stage.isMuscular ? PandaGymTheme.duoRed : PandaGymTheme.duoGreen,
+                shadowColor: store.stage.isMuscular ? PandaGymTheme.duoRedDark : PandaGymTheme.duoGreenDark,
+                action: {
+                    if store.stage.isMuscular {
+                        store.shoutMuscleWillpower()
+                    } else {
+                        store.performDumbbellLift()
+                    }
+                }
+            )
+
+            // 種目別3Dボタン
+            HStack(spacing: 10) {
+                ForEach(WorkoutExercise.catalog) { item in
+                    Button {
+                        store.performDumbbellLift(exercise: item)
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: item.iconName)
+                                .font(.system(size: 16, weight: .black))
+                            Text(item.name)
+                                .font(.system(size: 11, weight: .black, design: .rounded))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Text("+\(item.powerGain)")
+                                .font(.system(size: 10, weight: .black, design: .rounded))
+                                .opacity(0.9)
+                        }
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(item.accentColor)
+                                .shadow(color: item.shadowColor, radius: 0, x: 0, y: 4)
+                        )
+                        .padding(.bottom, 4)
+                    }
+                    .buttonStyle(Duo3DPressStyle(depth: 4))
+                }
+            }
+        }
+    }
+
+    private var resetRow: some View {
+        Button {
+            store.resetGym()
+        } label: {
+            Text("ガリガリ状態からやり直す")
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundColor(PandaGymTheme.inkSecondary)
+                .underline()
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 2)
+    }
+}
+
+/// 筋トレした成果をドヤ顔でアピールするシート
+struct MuscleShowcaseSheetView: View {
+    @EnvironmentObject var store: KintorePandaStore
+    @Environment(\.presentationMode) private var presentationMode
 
     var body: some View {
         ZStack {
             LinearGradient(
                 colors: [
-                    Color(red: 1.0, green: 0.96, blue: 0.96),
-                    Color(red: 1.0, green: 0.91, blue: 0.91)
+                    Color(red: 1.0, green: 0.98, blue: 0.91),
+                    Color(red: 1.0, green: 0.93, blue: 0.82)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -831,339 +1126,62 @@ struct PandaFinalWarningSheet: View {
             .ignoresSafeArea()
 
             VStack(spacing: 16) {
-                SeigenPandaCharacterView(mood: .menacing, size: 112)
-
-                Text("この操作は元に戻せません。")
+                Text("筋トレした成果がこれだぞ！！")
                     .font(.system(size: 22, weight: .black, design: .rounded))
-                    .foregroundColor(PandaTheme.duoRed)
+                    .foregroundColor(PandaGymTheme.inkPrimary)
                     .multilineTextAlignment(.center)
 
-                Text("一度「本当に制限する」を押すと、10分間は制限を解除できません。選択した \(store.selectedApps.count) 個のアプリを開こうとすると「10分だけ待とうぜwww」になるよ！")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundColor(PandaTheme.inkPrimary)
+                KintorePandaCharacterView(
+                    stage: store.stage.isMuscular ? store.stage : .buffed,
+                    isLifting: true,
+                    liftTick: store.liftCycleTick,
+                    size: 168
+                )
+
+                Text("俺の筋肉を見てみろ！サボってないでオマエも今すぐ筋トレしろ！！")
+                    .font(.system(size: 14, weight: .black, design: .rounded))
+                    .foregroundColor(PandaGymTheme.duoRed)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 12)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(store.selectedApps) { app in
-                            HStack(spacing: 6) {
-                                Image(systemName: app.iconName)
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(app.accentColor)
-                                Text(app.name)
-                                    .font(.system(size: 12, weight: .black, design: .rounded))
-                                    .foregroundColor(PandaTheme.inkPrimary)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(Capsule().fill(Color.white))
-                        }
-                    }
-                    .padding(.horizontal, 4)
+                HStack(spacing: 12) {
+                    statBox(label: "筋肉パワー", value: "\(store.musclePower)")
+                    statBox(label: "最大ダンベル", value: "\(store.currentWeightKg)kg")
+                    statBox(label: "合計回数", value: "\(store.totalReps)回")
                 }
 
                 Spacer(minLength: 4)
 
                 Duo3DButton(
-                    title: "本当に制限する",
-                    subtitle: "この操作は元に戻せません。",
-                    systemImage: "exclamationmark.triangle.fill",
-                    faceColor: PandaTheme.duoRed,
-                    shadowColor: PandaTheme.duoRedDark,
+                    title: "俺も筋トレする！（ジムに戻る）",
+                    systemImage: "figure.strengthtraining.traditional",
+                    faceColor: PandaGymTheme.duoGreen,
+                    shadowColor: PandaGymTheme.duoGreenDark,
                     action: {
-                        store.confirmPermanentLock()
-                    }
-                )
-
-                Duo3DButton(
-                    title: "やめておく",
-                    faceColor: Color.white,
-                    shadowColor: PandaTheme.cardShadow,
-                    textColor: PandaTheme.inkPrimary,
-                    height: 50,
-                    action: {
-                        store.cancelFinalWarning()
+                        store.shoutMuscleWillpower()
+                        presentationMode.wrappedValue.dismiss()
                     }
                 )
             }
             .padding(20)
         }
     }
-}
 
-/// 3. 制限中ハブ画面（制限対象アプリをタップして起動テストができる画面）
-struct PandaActiveHubView: View {
-    @EnvironmentObject var store: SeigenPandaStore
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(PandaTheme.duoRed)
-                                .frame(width: 10, height: 10)
-                            Text("制限発動中・解除不可")
-                                .font(.system(size: 13, weight: .black, design: .rounded))
-                                .foregroundColor(PandaTheme.duoRed)
-                        }
-                        Text("残り \(store.formattedCountdown)")
-                            .font(.system(size: 28, weight: .black, design: .monospaced))
-                            .foregroundColor(PandaTheme.inkPrimary)
-                    }
-
-                    Spacer()
-
-                    SeigenPandaCharacterView(mood: .smugSitting, size: 84)
-                }
-                .padding(16)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(PandaTheme.cardSurface)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .stroke(PandaTheme.cardBorder, lineWidth: 2)
-                        )
-                        .shadow(color: PandaTheme.cardShadow.opacity(0.6), radius: 0, x: 0, y: 4)
-                )
-
-                HStack(spacing: 10) {
-                    Image(systemName: "hand.tap.fill")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(PandaTheme.duoBlue)
-                    Text("下の制限中アプリをタップすると、実際に開こうとしたときのブロック画面を体験できます！")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundColor(PandaTheme.inkPrimary)
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(PandaTheme.duoBlue.opacity(0.12))
-                )
-
-                VStack(spacing: 12) {
-                    ForEach(store.lockedApps) { app in
-                        Button {
-                            store.attemptLaunchApp(app)
-                        } label: {
-                            HStack(spacing: 14) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .fill(app.accentColor.opacity(0.16))
-                                        .frame(width: 52, height: 52)
-                                    Image(systemName: app.iconName)
-                                        .font(.system(size: 24, weight: .bold))
-                                        .foregroundColor(app.accentColor)
-                                }
-
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(app.name)
-                                        .font(.system(size: 17, weight: .black, design: .rounded))
-                                        .foregroundColor(PandaTheme.inkPrimary)
-                                    Text("タップしてアプリを開く")
-                                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                                        .foregroundColor(PandaTheme.inkSecondary)
-                                }
-
-                                Spacer()
-
-                                HStack(spacing: 5) {
-                                    Image(systemName: "lock.fill")
-                                        .font(.system(size: 12, weight: .black))
-                                    Text("制限中")
-                                        .font(.system(size: 12, weight: .black, design: .rounded))
-                                }
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(Capsule().fill(PandaTheme.duoRed))
-                            }
-                            .padding(14)
-                            .background(
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .fill(PandaTheme.cardSurface)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                            .stroke(PandaTheme.cardBorder, lineWidth: 2)
-                                    )
-                                    .shadow(color: PandaTheme.cardShadow.opacity(0.55), radius: 0, x: 0, y: 4)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                Button {
-                    store.resetDemoState()
-                } label: {
-                    Text("【検証用】制限を終了して選択画面に戻る")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundColor(PandaTheme.inkSecondary)
-                        .underline()
-                        .padding(.top, 8)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 28)
+    private func statBox(label: String, value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(label)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundColor(PandaGymTheme.inkSecondary)
+            Text(value)
+                .font(.system(size: 18, weight: .black, design: .rounded))
+                .foregroundColor(PandaGymTheme.inkPrimary)
         }
-    }
-}
-
-/// 4. 制限中アプリを開こうとしたときのブロック画面
-/// 制限パンダがニヤニヤ笑いながら「10分だけ待とうぜwww」の文字の上に座る
-struct PandaBlockedScreenView: View {
-    let targetApp: RestrictedTargetApp
-    @EnvironmentObject var store: SeigenPandaStore
-
-    @State private var pandaSeated = false
-    @State private var textCompressed = false
-    @State private var wiggleX: CGFloat = 0
-
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.11, green: 0.13, blue: 0.22),
-                    Color(red: 0.18, green: 0.14, blue: 0.30)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-
-            VStack(spacing: 14) {
-                HStack(spacing: 8) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 13, weight: .black))
-                    Text("\(targetApp.name) を開こうとしたな？")
-                        .font(.system(size: 14, weight: .black, design: .rounded))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(
-                    Capsule()
-                        .fill(PandaTheme.duoRed)
-                        .shadow(color: PandaTheme.duoRedDark, radius: 0, x: 0, y: 4)
-                )
-                .padding(.top, 12)
-
-                Spacer(minLength: 6)
-
-                // 制限パンダが「10分だけ待とうぜwww」の上にドスンと座る合成エリア
-                ZStack(alignment: .bottom) {
-                    Text("10分だけ待とうぜwww")
-                        .font(.system(size: 27, weight: .black, design: .rounded))
-                        .foregroundColor(PandaTheme.inkPrimary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 14)
-                        .background(
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .fill(PandaTheme.duoYellow)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                        .stroke(PandaTheme.inkPrimary, lineWidth: 3)
-                                )
-                                .shadow(color: PandaTheme.duoYellowDark, radius: 0, x: 0, y: 6)
-                        )
-                        .scaleEffect(
-                            x: textCompressed ? 1.04 : 1.0,
-                            y: textCompressed ? 0.88 : 1.0,
-                            anchor: .top
-                        )
-                        .offset(y: 44)
-                        .zIndex(1)
-
-                    VStack(spacing: 0) {
-                        Text("ニヤニヤ…まだダメだよ〜ん♪")
-                            .font(.system(size: 13, weight: .black, design: .rounded))
-                            .foregroundColor(PandaTheme.inkPrimary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(
-                                Capsule()
-                                    .fill(Color.white)
-                                    .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 3)
-                            )
-                            .offset(y: 8)
-
-                        SeigenPandaCharacterView(mood: .smugSitting, size: 176)
-                    }
-                    .offset(y: pandaSeated ? -18 : -130)
-                    .opacity(pandaSeated ? 1 : 0)
-                    .zIndex(2)
-                }
-                .padding(.bottom, 54)
-                .offset(x: wiggleX)
-
-                Spacer(minLength: 10)
-
-                VStack(spacing: 8) {
-                    Text("制限解除まで（元には戻せないよ！）")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.75))
-
-                    Text(store.formattedCountdown)
-                        .font(.system(size: 36, weight: .black, design: .monospaced))
-                        .foregroundColor(PandaTheme.duoYellow)
-
-                    Text("この操作は元に戻せません。素直に10分待とうぜ！")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.8))
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .padding(.horizontal, 16)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color.white.opacity(0.10))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .stroke(Color.white.opacity(0.18), lineWidth: 1.5)
-                        )
-                )
-                .padding(.horizontal, 20)
-
-                Duo3DButton(
-                    title: "ほかのアプリも試す・戻る",
-                    systemImage: "arrow.uturn.left.circle.fill",
-                    faceColor: PandaTheme.duoBlue,
-                    shadowColor: PandaTheme.duoBlueDark,
-                    action: {
-                        store.returnToActiveHub()
-                    }
-                )
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
-            }
-        }
-        .onAppear {
-            withAnimation(.spring(response: 0.48, dampingFraction: 0.58)) {
-                pandaSeated = true
-            }
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 240_000_000)
-                guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.45)) {
-                    textCompressed = true
-                }
-                withAnimation(.interpolatingSpring(stiffness: 650, damping: 14)) {
-                    wiggleX = 7
-                }
-                try? await Task.sleep(nanoseconds: 140_000_000)
-                guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
-                    wiggleX = 0
-                    textCompressed = false
-                }
-            }
-        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white)
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(PandaGymTheme.cardBorder, lineWidth: 2))
+        )
     }
 }
