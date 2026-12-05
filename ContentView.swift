@@ -658,7 +658,7 @@ struct WindowsDesktopRootView: View {
             .onAppear {
                 osStore.screenSize = geo.size
             }
-            .onChange(of: geo.size) { _, newSize in
+            .onChange(of: geo.size) { newSize in
                 osStore.screenSize = newSize
             }
         }
@@ -2628,7 +2628,10 @@ struct WinTerminalAppView: View {
             lines.append("CPU 使用率: \(Int(osStore.cpuHistory.last ?? 10))%")
             lines.append("メモリ使用率: \(Int(osStore.memoryPercent))%")
         case "date":
-            lines.append(Date().formatted())
+            let f = DateFormatter()
+            f.dateStyle = .medium
+            f.timeStyle = .medium
+            lines.append(f.string(from: Date()))
         case "calc":
             osStore.launchApp(.calculator)
             lines.append("電卓を起動しました。")
